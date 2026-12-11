@@ -3,15 +3,18 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/labstack/echo/v4"
 	"github.com/nerd-zero/listnun/internal/auth"
 	"github.com/nerd-zero/listnun/internal/core"
 	"github.com/nerd-zero/listnun/internal/manager"
+	"github.com/nerd-zero/listnun/internal/replies"
 	"github.com/nerd-zero/listnun/models"
 )
 
@@ -43,7 +46,10 @@ type txPayload struct {
 	Messenger       string         `json:"messenger,omitempty"`
 	Subject         string         `json:"subject,omitempty"`
 	AltBody         string         `json:"altbody,omitempty"`
+	Body            string         `json:"body,omitempty"`
 	Attachments     []string       `json:"attachments,omitempty"`
+	Reference       string         `json:"reference,omitempty"`
+	TrackReplies    bool           `json:"track_replies,omitempty"`
 }
 
 // txLogRef identifies a recorded message: the public ID and its row.
@@ -174,7 +180,7 @@ func (a *App) sendTx(ctx context.Context, tenantID int, m models.TxMessage, orig
 	// Get the cached tx template. A template that doesn't exist still leaves
 	// a failed entry per recipient in the message log, so the mistake shows
 	// up there and not only in the caller's error handling.
-	tpl, err := a.manager.GetTpl(tenantID, m.TemplateID)
+	tpl, err := a.txTemplate(tenantID, m)
 	if err != nil {
 		msg := a.i18n.Ts("globals.messages.notFound", "name", fmt.Sprintf("template %d", m.TemplateID))
 		var ids []string
@@ -192,6 +198,13 @@ func (a *App) sendTx(ctx context.Context, tenantID int, m models.TxMessage, orig
 	// The template's plain-text body applies unless the request brings its own.
 	if m.AltBody == "" {
 		m.AltBody = tpl.AltBody
+	}
+
+	// Replies are tracked only when the workspace can receive them; the
+	// caller's own Reply-To is where each one is forwarded.
+	replyAddr := a.txReplyAddresser(tenantID, m)
+	if replyAddr != nil {
+		m.ReplyForward = txReplyForward(tpl.Headers, m.Headers)
 	}
 
 	var (
@@ -289,6 +302,9 @@ func (a *App) sendTx(ctx context.Context, tenantID int, m models.TxMessage, orig
 		if ref.UUID != "" {
 			msg.Headers.Set(models.TxMessageIDHeader, ref.UUID)
 		}
+		if replyAddr != nil && ref.ID != 0 {
+			msg.Headers.Set("Reply-To", replyAddr.Address(replies.Ref{TenantID: tenantID, TxMessageID: ref.ID}))
+		}
 
 		if err := a.manager.PushMessage(msg); err != nil {
 			a.log.Printf("error sending message (%s): %v", msg.Subject, err)
@@ -302,6 +318,57 @@ func (a *App) sendTx(ctx context.Context, tenantID int, m models.TxMessage, orig
 	}
 
 	return ids, nil
+}
+
+// validateTxContent checks a request names either a template or its own
+// subject and body, not neither and not a template with a body.
+func validateTxContent(m models.TxMessage) error {
+	switch {
+	case m.TemplateID != 0 && m.Content != "":
+		return errors.New("send template_id OR body")
+	case m.TemplateID == 0 && (strings.TrimSpace(m.Subject) == "" || strings.TrimSpace(m.Content) == ""):
+		return errors.New("send template_id, or subject and body")
+	}
+	return nil
+}
+
+// txTemplate returns the template m is sent with: the workspace's cached
+// one, or an empty one (nothing to render) for a message with its own
+// subject and body.
+func (a *App) txTemplate(tenantID int, m models.TxMessage) (*models.Template, error) {
+	if m.TemplateID == 0 {
+		return &models.Template{}, nil
+	}
+	return a.manager.GetTpl(tenantID, m.TemplateID)
+}
+
+func renderedDetail(m models.TxMessage) string {
+	if m.TemplateID == 0 {
+		return "No template, sent as given"
+	}
+	return fmt.Sprintf("Template #%d with %d variables", m.TemplateID, len(m.Data))
+}
+
+// txReplyAddresser returns the addresser for m's replies: nil unless the
+// message asks for replies to be tracked and its workspace has a reply
+// tracking setup (without one the flag is ignored and the message still
+// sends).
+func (a *App) txReplyAddresser(tenantID int, m models.TxMessage) *replies.Addresser {
+	if !m.TrackReplies || a.replies == nil {
+		return nil
+	}
+	return a.replies.Addresser(tenantID)
+}
+
+// txReplyForward is the caller's own Reply-To (the request's, else the
+// template's), where tracked replies are forwarded. A templated value
+// differs per recipient and can't be resolved here, so it is not used.
+func txReplyForward(tplHeaders, reqHeaders models.Headers) string {
+	to := strings.TrimSpace(models.MergeHeaders(tplHeaders, reqHeaders).Get("Reply-To"))
+	if strings.Contains(to, "{{") {
+		return ""
+	}
+	return to
 }
 
 // logTx records one recipient's message in the log. failure is set when
@@ -319,6 +386,9 @@ func (a *App) logTx(ctx context.Context, tenantID int, m models.TxMessage, tpl *
 		Messenger:      m.Messenger,
 		Subject:        m.Subject,
 		AltBody:        m.AltBody,
+		Body:           m.Content,
+		Reference:      m.Reference,
+		TrackReplies:   m.TrackReplies,
 	}
 	if subID > 0 {
 		p.SubscriberID = subID
@@ -355,6 +425,8 @@ func (a *App) logTx(ctx context.Context, tenantID int, m models.TxMessage, tpl *
 		Status:       models.TxStatusQueued,
 		Messenger:    m.Messenger,
 		SourceIP:     origin.SourceIP,
+		Reference:    m.Reference,
+		ReplyForward: m.ReplyForward,
 		Payload:      payload,
 		Body:         string(m.Body),
 		Events:       []models.NewTxLogEvent{{Type: models.TxEventAccepted, Detail: origin.Accepted}},
@@ -367,7 +439,7 @@ func (a *App) logTx(ctx context.Context, tenantID int, m models.TxMessage, tpl *
 	} else {
 		rec.Events = append(rec.Events, models.NewTxLogEvent{
 			Type:   models.TxEventRendered,
-			Detail: fmt.Sprintf("Template #%d with %d variables", m.TemplateID, len(m.Data)),
+			Detail: renderedDetail(m),
 		})
 	}
 
@@ -395,6 +467,20 @@ func (a *App) validateTxMessage(ctx context.Context, tenantID int, m models.TxMe
 
 	if m.SubscriberID != 0 {
 		m.SubscriberIDs = append(m.SubscriberIDs, m.SubscriberID)
+	}
+
+	if err := validateTxContent(m); err != nil {
+		return m, echo.NewHTTPError(http.StatusBadRequest,
+			a.i18n.Ts("globals.messages.invalidFields", "name", err.Error()))
+	}
+	if m.TemplateID == 0 && m.ContentType != models.CampaignContentTypeHTML {
+		m.ContentType = models.CampaignContentTypePlain
+	}
+
+	if utf8.RuneCountInString(m.Reference) > models.TxReferenceMaxLen {
+		return m, echo.NewHTTPError(http.StatusBadRequest,
+			a.i18n.Ts("globals.messages.invalidFields",
+				"name", fmt.Sprintf("reference (at most %d characters)", models.TxReferenceMaxLen)))
 	}
 
 	// Validate subscriber_mode.

@@ -66,6 +66,7 @@ func (c *Core) enqueueTxWebhook(tenantID int, m txStatusRow, detail string) {
 		TemplateID: m.TemplateID,
 		Recipient:  m.Recipient,
 		Status:     m.Status,
+		Reference:  m.Reference,
 	}
 	switch m.Status {
 	case models.TxStatusBounced:
@@ -74,6 +75,12 @@ func (c *Core) enqueueTxWebhook(tenantID int, m txStatusRow, detail string) {
 		data.Error = m.Error
 	}
 
+	c.enqueueWebhook(tenantID, event, m.UUID, data)
+}
+
+// enqueueWebhook queues event, about the message messageUUID, to every
+// endpoint of the tenant subscribed to it. Failures are logged.
+func (c *Core) enqueueWebhook(tenantID int, event, messageUUID string, data models.WebhookMessageData) {
 	payload, err := json.Marshal(models.WebhookPayload{Type: event, CreatedAt: time.Now().UTC(), Data: data})
 	if err != nil {
 		c.log.Printf("error encoding webhook payload: %v", err)
@@ -83,11 +90,11 @@ func (c *Core) enqueueTxWebhook(tenantID int, m txStatusRow, detail string) {
 	// Each endpoint's delivery ID is this prefix plus the endpoint ID.
 	prefix := "whd_" + strings.TrimPrefix(NewTxMessageUUID(), "msg_") + "_"
 	err = c.WithTenant(context.Background(), tenantID, nil, func(tx *sqlx.Tx) error {
-		_, err := stmtx(tx, c.q.EnqueueWebhookDeliveries).Exec(tenantID, event, payload, prefix, m.UUID)
+		_, err := stmtx(tx, c.q.EnqueueWebhookDeliveries).Exec(tenantID, event, payload, prefix, messageUUID)
 		return err
 	})
 	if err != nil {
-		c.log.Printf("error queueing %s webhooks for %s: %v", event, m.UUID, err)
+		c.log.Printf("error queueing %s webhooks for %s: %v", event, messageUUID, err)
 	}
 }
 

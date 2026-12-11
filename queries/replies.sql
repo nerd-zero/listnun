@@ -43,3 +43,30 @@ SELECT
 -- "replies" settings row, kept out of the Settings UI. No rows when reply
 -- tracking was never set up for the tenant.
 SELECT value FROM settings WHERE tenant_id = $1 AND key = 'replies';
+
+-- name: get-reply-tx-message
+-- The transactional message an inbound reply answers, for its webhook event
+-- and the forward. Run under the reply token's tenant ($2); the explicit
+-- tenant_id filter backs up RLS as in get-reply-campaign.
+SELECT id, tenant_id, uuid, COALESCE(template_id, 0) AS template_id, recipient, reference, subject,
+    COALESCE(payload->>'from_email', '') AS from_email, messenger, reply_forward_to
+    FROM tx_messages WHERE id = $1 AND tenant_id = $2;
+
+-- name: insert-tx-message-reply
+-- Records a reply and puts it on the message's timeline. A redelivered
+-- webhook for the same provider message inserts nothing.
+WITH r AS (
+    INSERT INTO tx_message_replies (uuid, tenant_id, tx_message_id, from_email, from_name,
+        subject, text_body, html_body, stripped_text, is_auto, provider_message_id)
+    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+    ON CONFLICT (tenant_id, provider_message_id) DO NOTHING
+    RETURNING id, tenant_id, tx_message_id, from_email, is_auto, received_at
+),
+ev AS (
+    INSERT INTO tx_message_events (message_id, tenant_id, type, detail)
+        SELECT tx_message_id, tenant_id, 'replied', from_email || CASE WHEN is_auto THEN ' (automatic reply)' ELSE '' END FROM r
+)
+SELECT id, received_at FROM r;
+
+-- name: mark-tx-message-reply-forwarded
+UPDATE tx_message_replies SET forwarded_to = $2, forwarded_at = NOW() WHERE id = $1;

@@ -13,6 +13,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 
 	"github.com/nerd-zero/listnun/models"
@@ -40,13 +41,26 @@ var encoding = base32.StdEncoding.WithPadding(base32.NoPadding)
 // whose signature doesn't match -- a forged or corrupted reply address.
 var ErrInvalidToken = errors.New("invalid reply token")
 
-// Ref identifies the message a reply answers. SubscriberID is 0 for a
-// test send, which has no subscriber.
+// Ref identifies the message a reply answers: a campaign message
+// (CampaignID set; SubscriberID is 0 for a test send, which has no
+// subscriber) or a transactional message (TxMessageID set, CampaignID 0).
 type Ref struct {
 	TenantID     int
 	CampaignID   int
 	SubscriberID int
+	TxMessageID  int64
 }
+
+// IsTx reports whether r names a transactional message.
+func (r Ref) IsTx() bool {
+	return r.TxMessageID > 0
+}
+
+// txCampaignSlot is the value of a token's campaign field when the token
+// names a transactional message: campaign IDs start at 1, so 0 is free to
+// mean "tx", and the third field then carries the tx message ID. Campaign
+// tokens are encoded as before and stay valid.
+const txCampaignSlot = 0
 
 // Codec signs and verifies reply tokens with a server secret.
 type Codec struct {
@@ -63,12 +77,17 @@ func NewCodec(secret string) (*Codec, error) {
 }
 
 // Encode returns the token for r: its three IDs as uvarints followed by a
-// truncated HMAC over them, base32-encoded in lowercase.
+// truncated HMAC over them, base32-encoded in lowercase. A tx token is
+// (tenant, txCampaignSlot, tx message ID).
 func (c *Codec) Encode(r Ref) string {
+	campaign, last := uint64(r.CampaignID), uint64(r.SubscriberID)
+	if r.IsTx() {
+		campaign, last = txCampaignSlot, uint64(r.TxMessageID)
+	}
 	buf := make([]byte, 0, 3*binary.MaxVarintLen64+macLen)
 	buf = binary.AppendUvarint(buf, uint64(r.TenantID))
-	buf = binary.AppendUvarint(buf, uint64(r.CampaignID))
-	buf = binary.AppendUvarint(buf, uint64(r.SubscriberID))
+	buf = binary.AppendUvarint(buf, campaign)
+	buf = binary.AppendUvarint(buf, last)
 	buf = append(buf, c.mac(buf)...)
 	return strings.ToLower(encoding.EncodeToString(buf))
 }
@@ -93,8 +112,14 @@ func (c *Codec) Decode(token string) (Ref, error) {
 		}
 		ids[i], rest = v, rest[n:]
 	}
-	if len(rest) != 0 || ids[0] == 0 || ids[1] == 0 {
+	if len(rest) != 0 || ids[0] == 0 {
 		return Ref{}, ErrInvalidToken
+	}
+	if ids[1] == txCampaignSlot {
+		if ids[2] == 0 || ids[2] > math.MaxInt64 {
+			return Ref{}, ErrInvalidToken
+		}
+		return Ref{TenantID: int(ids[0]), TxMessageID: int64(ids[2])}, nil
 	}
 	return Ref{TenantID: int(ids[0]), CampaignID: int(ids[1]), SubscriberID: int(ids[2])}, nil
 }

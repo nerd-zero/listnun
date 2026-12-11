@@ -212,12 +212,15 @@ type Queries struct {
 	RetryWebhookDelivery        *sqlx.Stmt `query:"retry-webhook-delivery"`
 	PruneWebhookDeliveries      *sqlx.Stmt `query:"prune-webhook-deliveries"`
 
-	GetTenantReplies           *sqlx.Stmt `query:"get-tenant-replies"`
-	GetReplyCampaign           *sqlx.Stmt `query:"get-reply-campaign"`
-	InsertCampaignReply        *sqlx.Stmt `query:"insert-campaign-reply"`
-	MarkCampaignReplyForwarded *sqlx.Stmt `query:"mark-campaign-reply-forwarded"`
-	GetCampaignReplies         *sqlx.Stmt `query:"get-campaign-replies"`
-	GetCampaignReplyCounts     *sqlx.Stmt `query:"get-campaign-reply-counts"`
+	GetTenantReplies            *sqlx.Stmt `query:"get-tenant-replies"`
+	GetReplyCampaign            *sqlx.Stmt `query:"get-reply-campaign"`
+	InsertCampaignReply         *sqlx.Stmt `query:"insert-campaign-reply"`
+	MarkCampaignReplyForwarded  *sqlx.Stmt `query:"mark-campaign-reply-forwarded"`
+	GetReplyTxMessage           *sqlx.Stmt `query:"get-reply-tx-message"`
+	InsertTxMessageReply        *sqlx.Stmt `query:"insert-tx-message-reply"`
+	MarkTxMessageReplyForwarded *sqlx.Stmt `query:"mark-tx-message-reply-forwarded"`
+	GetCampaignReplies          *sqlx.Stmt `query:"get-campaign-replies"`
+	GetCampaignReplyCounts      *sqlx.Stmt `query:"get-campaign-reply-counts"`
 
 	CreateTxMessage         *sqlx.Stmt `query:"create-tx-message"`
 	SetTxMessageStatus      *sqlx.Stmt `query:"set-tx-message-status"`

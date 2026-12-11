@@ -652,6 +652,8 @@ CREATE TABLE tx_messages (
     source_ip       TEXT NOT NULL DEFAULT '',
     payload         JSONB NOT NULL DEFAULT '{}',
     body            TEXT NOT NULL DEFAULT '',
+    reference       TEXT NOT NULL DEFAULT '',
+    reply_forward_to TEXT NOT NULL DEFAULT '',
     created_at      TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
     updated_at      TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
 );
@@ -948,6 +950,30 @@ CREATE POLICY tenant_isolation ON forms USING (tenant_id = NULLIF(current_settin
 ALTER TABLE form_events ENABLE ROW LEVEL SECURITY; ALTER TABLE form_events FORCE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS tenant_isolation ON form_events;
 CREATE POLICY tenant_isolation ON form_events USING (tenant_id = NULLIF(current_setting('app.current_tenant', true), '')::INTEGER OR NULLIF(current_setting('app.current_tenant', true), '') IS NULL);
+
+DROP TABLE IF EXISTS tx_message_replies CASCADE;
+CREATE TABLE tx_message_replies (
+    id                   BIGSERIAL PRIMARY KEY,
+    uuid                 uuid NOT NULL UNIQUE,
+    tenant_id            INTEGER NOT NULL DEFAULT 1 REFERENCES tenants(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    tx_message_id        BIGINT NOT NULL REFERENCES tx_messages(id) ON DELETE CASCADE,
+    from_email           TEXT NOT NULL,
+    from_name            TEXT NOT NULL DEFAULT '',
+    subject              TEXT NOT NULL DEFAULT '',
+    text_body            TEXT NOT NULL DEFAULT '',
+    html_body            TEXT NOT NULL DEFAULT '',
+    stripped_text        TEXT NOT NULL DEFAULT '',
+    is_auto              BOOLEAN NOT NULL DEFAULT false,
+    provider_message_id  TEXT NOT NULL,
+    forwarded_to         TEXT NOT NULL DEFAULT '',
+    forwarded_at         TIMESTAMP WITH TIME ZONE NULL,
+    received_at          TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
+);
+CREATE UNIQUE INDEX idx_tx_message_replies_provider_msg ON tx_message_replies(tenant_id, provider_message_id);
+CREATE INDEX idx_tx_message_replies_message ON tx_message_replies(tx_message_id, received_at DESC);
+ALTER TABLE tx_message_replies ENABLE ROW LEVEL SECURITY; ALTER TABLE tx_message_replies FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS tenant_isolation ON tx_message_replies;
+CREATE POLICY tenant_isolation ON tx_message_replies USING (tenant_id = NULLIF(current_setting('app.current_tenant', true), '')::INTEGER OR NULLIF(current_setting('app.current_tenant', true), '') IS NULL);
 
 DROP TABLE IF EXISTS campaign_replies CASCADE;
 CREATE TABLE campaign_replies (

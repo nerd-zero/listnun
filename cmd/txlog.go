@@ -102,7 +102,7 @@ func (a *App) ResendTxMessage(c echo.Context) error {
 	}
 
 	var m models.TxMessage
-	if err := json.Unmarshal(orig.Payload, &m); err != nil || m.TemplateID == 0 {
+	if err := json.Unmarshal(orig.Payload, &m); err != nil || (m.TemplateID == 0 && m.Content == "") {
 		return echo.NewHTTPError(http.StatusBadRequest, a.i18n.T("developers.log.cantResend"))
 	}
 
