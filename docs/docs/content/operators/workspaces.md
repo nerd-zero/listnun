@@ -75,6 +75,11 @@ curl -H "Authorization: Bearer a-long-random-secret" https://listnun.example.com
 | `PUT` | `/api/operator/tenants/:id/bounce-webhooks` | Configure bounce webhooks for the workspace's mail provider. |
 | `PUT` | `/api/operator/tenants/:id/replies` | Set up [reply tracking](#reply-tracking) for the workspace. |
 | `PUT` | `/api/operator/tenants/:id/custom-domain` | Set or clear the workspace's custom domain. |
+| `POST` | `/api/operator/tenants/:id/api-keys` | Create an API key for the workspace: `{"name": "homwe", "scopes": ["tx:send"]}`. Same name and scope rules as the workspace's own [API keys](../apis/apis.md), and the scopes a scope needs are added. Returns `201` with `{"id", "name", "scopes", "key"}`; `key` is the full credential (`name:lnk_live_…`, the HTTP basic auth pair) and is shown only once. `409` if a key has that name. |
+| `DELETE` | `/api/operator/tenants/:id/api-keys/:keyId` | Delete one of the workspace's API keys. |
+| `POST` | `/api/operator/tenants/:id/webhooks` | Add a webhook endpoint: `{"url": "https://…", "events": ["message.sent"]}`. Same rules as the workspace's own endpoints: an HTTPS URL and known events. Returns `201` with `{"id", "url", "events", "secret"}`; `secret` (`whsec_…`) signs deliveries and is returned only here. |
+| `PUT` | `/api/operator/tenants/:id/webhooks/:whId` | Change an endpoint's `url` and `events` (and optionally `status`: `active` or `disabled`). Its secret stays the same. |
+| `DELETE` | `/api/operator/tenants/:id/webhooks/:whId` | Remove an endpoint and its delivery history. |
 | `GET` | `/api/operator/tenants/:id/storage` | Media storage the workspace uses. |
 | `GET` | `/api/operator/tenants/:id/usage` | Emails sent and validations over `?from=&to=` (RFC 3339), optionally `&group=day`. |
 | `GET` | `/api/operator/usage` | The same for every workspace at once, plus a daily series. |
@@ -82,7 +87,7 @@ curl -H "Authorization: Bearer a-long-random-secret" https://listnun.example.com
 | `GET` | `/api/operator/tenants/:id/sending-health` | Campaign email sent, hard bounces and spam complaints over the last 30 days, rated against Gmail's limits the same way as the campaign [inbox check](../guides/campaigns.md#inbox-check), plus the workspace's unsent campaigns that have no unsubscribe link and so can't start. |
 | `GET` `POST` `DELETE` | `/api/operator/organizations…` | Group workspaces by customer. Deleting an organization detaches its workspaces; it doesn't delete them. |
 
-The full request and response shapes are in the OpenAPI spec at `/api/swagger/index.html`, under **operator**.
+Creating and deleting keys and endpoints is written to the workspace's activity log (source `operator`), so its admins can see it. The full request and response shapes are in the OpenAPI spec at `/api/swagger/index.html`, under **operator**.
 
 ### Reply tracking
 

@@ -70,16 +70,8 @@ func (a *App) GetAPIKeys(c echo.Context) error {
 //	@Failure		409		{object}	echo.HTTPError
 //	@Router			/api/developers/keys [post]
 func (a *App) CreateAPIKey(c echo.Context) error {
-	var req apiKeyReq
-	if err := c.Bind(&req); err != nil {
-		return err
-	}
-
-	req.Name = strings.ToLower(strings.TrimSpace(req.Name))
-	if !core.ValidAPIKeyName(req.Name) {
-		return echo.NewHTTPError(http.StatusBadRequest, a.i18n.T("developers.keys.invalidName"))
-	}
-	if err := a.validateAPIKeyScopes(req.Scopes); err != nil {
+	req, scopes, err := a.bindNewAPIKey(c)
+	if err != nil {
 		return err
 	}
 
@@ -89,7 +81,6 @@ func (a *App) CreateAPIKey(c echo.Context) error {
 		createdBy = user.Username
 	}
 
-	scopes := core.WithRequiredAPIKeyScopes(req.Scopes)
 	out, err := a.core.CreateAPIKey(c.Request().Context(), tenantID(c), req.Name, scopes, user.ID, createdBy)
 	if err != nil {
 		return err
@@ -179,6 +170,25 @@ func (a *App) DeleteAPIKey(c echo.Context) error {
 		return err
 	}
 	return c.JSON(http.StatusOK, okResp{true})
+}
+
+// bindNewAPIKey reads and validates a request to create a key. It returns
+// the request with its name normalised, and the scopes the key is created
+// with: the requested ones plus those they need.
+func (a *App) bindNewAPIKey(c echo.Context) (apiKeyReq, []string, error) {
+	var req apiKeyReq
+	if err := c.Bind(&req); err != nil {
+		return req, nil, err
+	}
+
+	req.Name = strings.ToLower(strings.TrimSpace(req.Name))
+	if !core.ValidAPIKeyName(req.Name) {
+		return req, nil, echo.NewHTTPError(http.StatusBadRequest, a.i18n.T("developers.keys.invalidName"))
+	}
+	if err := a.validateAPIKeyScopes(req.Scopes); err != nil {
+		return req, nil, err
+	}
+	return req, core.WithRequiredAPIKeyScopes(req.Scopes), nil
 }
 
 func (a *App) validateAPIKeyScopes(scopes []string) error {
