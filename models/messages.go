@@ -76,6 +76,20 @@ type TxMessage struct {
 	Subject     string         `json:"subject"`
 	AltBody     string         `json:"altbody"`
 
+	// Reference is the caller's own ID for the message (at most
+	// TxReferenceMaxLen characters), echoed as data.reference in every
+	// webhook event for it.
+	Reference string `json:"reference"`
+
+	// TrackReplies sends replies to the message to listnun (a signed
+	// Reply-To), recorded and reported as message.replied events. Ignored
+	// when the workspace has no reply tracking setup.
+	TrackReplies bool `json:"track_replies"`
+
+	// ReplyForward is the caller's own Reply-To, where replies are
+	// forwarded to once tracked. Set by the send, never by the request.
+	ReplyForward string `json:"-"`
+
 	// File attachments added from multi-part form data.
 	Attachments []Attachment `json:"-"`
 

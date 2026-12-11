@@ -5,8 +5,10 @@
 -- array of {"type", "detail"} events, recorded in order.
 WITH m AS (
     INSERT INTO tx_messages (uuid, api_key_id, sender, template_id, template_name, subscriber_id,
-        recipient, subject, status, error, messenger, source_ip, payload, body, tenant_id)
-    VALUES ($1, NULLIF($2, 0), $3, NULLIF($4, 0), $5, NULLIF($6, 0), $7, $8, $9, $10, $11, $12, $14, $15, $16)
+        recipient, subject, status, error, messenger, source_ip, payload, body, tenant_id,
+        reference, reply_forward_to)
+    VALUES ($1, NULLIF($2, 0), $3, NULLIF($4, 0), $5, NULLIF($6, 0), $7, $8, $9, $10, $11, $12, $14, $15, $16,
+        $17, $18)
     RETURNING id, tenant_id, created_at
 ),
 ev AS (
@@ -29,7 +31,7 @@ WITH m AS (
         updated_at = NOW()
     WHERE id = $1 AND NOT ($2 IN ('sent', 'delivered') AND status IN ('bounced', 'failed'))
     RETURNING id, tenant_id, uuid, COALESCE(template_id, 0) AS template_id, recipient, status,
-        COALESCE(bounce_type, '') AS bounce_type, error
+        COALESCE(bounce_type, '') AS bounce_type, error, reference
 ),
 ev AS (
     INSERT INTO tx_message_events (message_id, tenant_id, type, detail)
@@ -79,7 +81,7 @@ SELECT status, COUNT(*) AS count FROM tx_messages m
 SELECT m.id, m.uuid, m.api_key_id, COALESCE(k.name, m.sender) AS sender, m.template_id,
     COALESCE(t.name, m.template_name) AS template_name, m.subscriber_id,
     COALESCE(s.status::TEXT, '') AS subscriber_status, m.recipient, m.subject,
-    m.status, m.bounce_type, m.error, m.messenger, m.source_ip, m.payload, m.body,
+    m.status, m.bounce_type, m.error, m.reference, m.messenger, m.source_ip, m.payload, m.body,
     m.created_at, m.updated_at
     FROM tx_messages m
     LEFT JOIN api_keys k ON k.id = m.api_key_id

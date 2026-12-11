@@ -27,6 +27,12 @@ Allows sending transactional messages to one or more subscribers via a preconfig
 | messenger         | string     |          | Messenger to send the message. Default is `email`.                         |
 | content_type      | string     |          | Email format options include `html`, `markdown`, and `plain`.              |
 | altbody           | string     |          | Optional alternate plaintext body for multipart HTML emails.               |
+| reference         | string     |          | Optional ID of your own for the message, up to 200 characters. Returned as `data.reference` in every [webhook event](../developers/webhooks.md) for it. |
+| track_replies     | bool       |          | When `true`, replies to the message are recorded and reported with a `message.replied` [webhook event](../developers/webhooks.md). See [Tracking replies](#tracking-replies). |
+
+##### Tracking replies
+
+With `track_replies` the message's `Reply-To` is replaced by a per-message address that listnun receives mail at, so the recipient's reply reaches listnun and not your own mailbox. If you set your own `Reply-To` (in `headers` or on the template), each reply is forwarded there too. Replies are only tracked when your workspace has reply tracking set up; without it the flag is ignored and the message sends as usual. Automatic replies (out of office) are stored but don't send the webhook event.
 
 ##### Subscriber modes
 

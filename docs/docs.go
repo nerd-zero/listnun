@@ -10740,6 +10740,9 @@ const docTemplate = `{
                 "recipient": {
                     "type": "string"
                 },
+                "reference": {
+                    "type": "string"
+                },
                 "sender": {
                     "type": "string"
                 },

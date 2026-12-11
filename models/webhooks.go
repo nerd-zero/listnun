@@ -14,12 +14,13 @@ const (
 	WebhookEventDelivered = "message.delivered"
 	WebhookEventBounced   = "message.bounced"
 	WebhookEventFailed    = "message.failed"
+	WebhookEventReplied   = "message.replied"
 	// WebhookEventTest is sent by "Send test event"; endpoints always get it.
 	WebhookEventTest = "webhook.test"
 )
 
 // WebhookEvents are the events an endpoint can subscribe to.
-var WebhookEvents = []string{WebhookEventSent, WebhookEventDelivered, WebhookEventBounced, WebhookEventFailed}
+var WebhookEvents = []string{WebhookEventSent, WebhookEventDelivered, WebhookEventBounced, WebhookEventFailed, WebhookEventReplied}
 
 // Webhook delivery statuses.
 const (
@@ -124,7 +125,24 @@ type WebhookMessageData struct {
 	Status     string         `json:"status"`
 	Bounce     *WebhookBounce `json:"bounce,omitempty"`
 	Error      string         `json:"error,omitempty"`
+	// Reference is the caller's reference for the message, when it gave one.
+	Reference string `json:"reference,omitempty"`
+	// Reply is the reply on a message.replied event.
+	Reply *WebhookReply `json:"reply,omitempty"`
 } // @name WebhookMessageData
+
+// WebhookReply is the reply on a message.replied event.
+type WebhookReply struct {
+	ID                string    `json:"id"`
+	FromEmail         string    `json:"from_email"`
+	FromName          string    `json:"from_name"`
+	Subject           string    `json:"subject"`
+	Text              string    `json:"text"`
+	StrippedText      string    `json:"stripped_text"`
+	HTML              string    `json:"html"`
+	ProviderMessageID string    `json:"provider_message_id"`
+	ReceivedAt        time.Time `json:"received_at"`
+} // @name WebhookReply
 
 // WebhookBounce is the bounce on a message.bounced event.
 type WebhookBounce struct {

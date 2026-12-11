@@ -30,6 +30,28 @@ func TestCodecRoundTrip(t *testing.T) {
 	}
 }
 
+func TestCodecRoundTripsTxTokens(t *testing.T) {
+	c := testCodec(t)
+	for _, r := range []Ref{
+		{TenantID: 1, TxMessageID: 1},
+		{TenantID: 4242, TxMessageID: 9_999_999_999},
+	} {
+		got, err := c.Decode(c.Encode(r))
+		if err != nil || got != r || !got.IsTx() {
+			t.Errorf("Decode(Encode(%+v)) = %+v, %v", r, got, err)
+		}
+	}
+}
+
+// A campaign token never decodes as a tx one, whatever its subscriber.
+func TestCodecCampaignTokenIsNotTx(t *testing.T) {
+	c := testCodec(t)
+	got, err := c.Decode(c.Encode(Ref{TenantID: 2, CampaignID: 5, SubscriberID: 77}))
+	if err != nil || got.IsTx() || got.CampaignID != 5 {
+		t.Fatalf("Decode = %+v, %v", got, err)
+	}
+}
+
 // Mail servers and clients may change the case of an address's local
 // part; the token must survive it.
 func TestCodecDecodeIsCaseInsensitive(t *testing.T) {
@@ -54,14 +76,14 @@ func TestCodecRejectsForgedAndCorruptTokens(t *testing.T) {
 	}
 
 	for name, tok := range map[string]string{
-		"other secret":  other.Encode(Ref{TenantID: 1, CampaignID: 2, SubscriberID: 3}),
-		"flipped byte":  string(flipped),
-		"truncated":     valid[:len(valid)-2],
-		"empty":         "",
-		"not base32":    "!!!not-a-token!!!",
-		"too short":     "aaaa",
-		"zero tenant":   c.Encode(Ref{TenantID: 0, CampaignID: 2}),
-		"zero campaign": c.Encode(Ref{TenantID: 1, CampaignID: 0}),
+		"other secret":                    other.Encode(Ref{TenantID: 1, CampaignID: 2, SubscriberID: 3}),
+		"flipped byte":                    string(flipped),
+		"truncated":                       valid[:len(valid)-2],
+		"empty":                           "",
+		"not base32":                      "!!!not-a-token!!!",
+		"too short":                       "aaaa",
+		"zero tenant":                     c.Encode(Ref{TenantID: 0, CampaignID: 2}),
+		"zero campaign and no tx message": c.Encode(Ref{TenantID: 1, CampaignID: 0}),
 	} {
 		if _, err := c.Decode(tok); err != ErrInvalidToken {
 			t.Errorf("%s: Decode = %v, want ErrInvalidToken", name, err)
@@ -89,6 +111,18 @@ func TestAddressFitsLocalPartLimit(t *testing.T) {
 	}
 	if domain != "inbound.postmarkapp.com" || !strings.HasPrefix(local, "0123456789abcdef0123456789abcdef+") {
 		t.Errorf("address = %q, want <hash>+<token>@inbound.postmarkapp.com", addr)
+	}
+}
+
+func TestTxAddressFitsLocalPartLimit(t *testing.T) {
+	a, err := NewAddresser(testCodec(t), "0123456789abcdef0123456789abcdef@inbound.postmarkapp.com")
+	if err != nil {
+		t.Fatalf("NewAddresser: %v", err)
+	}
+	addr := a.Address(Ref{TenantID: 99999, TxMessageID: 1_000_000_000_000})
+	local, _, _ := strings.Cut(addr, "@")
+	if len(local) > 64 {
+		t.Errorf("local part %q is %d characters, over the 64 limit", local, len(local))
 	}
 }
 
