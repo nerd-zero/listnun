@@ -37,6 +37,10 @@ Your key needs the `tx:send` scope. The full list of fields (several recipients,
 
 To try a template without writing code, use **Developers › Send test**: pick the template, enter an address and sample data, and send. It also shows the `curl` command for the same request.
 
+## Without a template
+
+If your code already renders the email, skip the template: send `subject` and `body` instead of `template_id` (`"content_type": "html"` for an HTML body, otherwise plain text). The message is sent as given, with no templating. See [Sending without a template](../apis/transactional.md#sending-without-a-template).
+
 ## Reference and replies
 
 Add `"reference": "order-1042"` (up to 200 characters) to tie a message to a record of your own: it comes back as `data.reference` in every [webhook](webhooks.md) event for the message. Add `"track_replies": true` to be told when the recipient replies: listnun receives the reply, shows it on the message's timeline and sends a `message.replied` event, and forwards it to your own `Reply-To` if you set one. See [Tracking replies](../apis/transactional.md#tracking-replies).

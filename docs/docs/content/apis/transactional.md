@@ -19,9 +19,10 @@ Allows sending transactional messages to one or more subscribers via a preconfig
 | subscriber_emails | string\[\] |          | Multiple subscriber emails as alternative to `subscriber_email`.           |
 | subscriber_ids    | number\[\] |          | Multiple subscriber IDs as an alternative to `subscriber_id`.              |
 | subscriber_mode   | string     |          | Subscriber lookup mode: `default`, `fallback`, or `external`               |
-| template_id       | number     | Yes      | ID of the transactional template to be used for the message.               |
+| template_id       | number     | See note | ID of the transactional template to be used for the message. Omit it when you send your own `subject` and `body`. |
 | from_email        | string     |          | Optional sender email.                                                     |
-| subject           | string     |          | Optional subject. If empty, the subject defined on the template is used    |
+| subject           | string     |          | Optional subject. If empty, the subject defined on the template is used. Required without `template_id`. |
+| body              | string     |          | The message body, for a message without `template_id`. HTML when `content_type` is `html`, otherwise plain text. Not allowed together with `template_id`. |
 | data              | JSON       |          | Optional nested JSON map. Available in the template as `{{ .Tx.Data.* }}`. |
 | headers           | JSON\[\]   |          | Optional array of email headers.                                           |
 | messenger         | string     |          | Messenger to send the message. Default is `email`.                         |
@@ -33,6 +34,10 @@ Allows sending transactional messages to one or more subscribers via a preconfig
 ##### Tracking replies
 
 With `track_replies` the message's `Reply-To` is replaced by a per-message address that listnun receives mail at, so the recipient's reply reaches listnun and not your own mailbox. If you set your own `Reply-To` (in `headers` or on the template), each reply is forwarded there too. Replies are only tracked when your workspace has reply tracking set up; without it the flag is ignored and the message sends as usual. Automatic replies (out of office) are stored but don't send the webhook event.
+
+##### Sending without a template
+
+Send either `template_id`, or your own `subject` and `body` (not neither). A message without a template is sent exactly as given: nothing in `subject`, `body` or `altbody` is rendered as a template, so you can send text that already contains `{{ }}`. `altbody` still applies. Such a message has no template in the message log, and its [webhook events](../developers/webhooks.md) carry no `template_id`.
 
 ##### Subscriber modes
 

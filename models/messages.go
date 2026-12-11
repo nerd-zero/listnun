@@ -76,6 +76,11 @@ type TxMessage struct {
 	Subject     string         `json:"subject"`
 	AltBody     string         `json:"altbody"`
 
+	// Content is the message body of a request with no template_id: sent
+	// as given (nothing in it or in Subject is templated), as HTML when
+	// ContentType is html, else plain text.
+	Content string `json:"body"`
+
 	// Reference is the caller's own ID for the message (at most
 	// TxReferenceMaxLen characters), echoed as data.reference in every
 	// webhook event for it.
@@ -103,6 +108,12 @@ type TxMessage struct {
 }
 
 func (m *TxMessage) Render(sub Subscriber, tpl *Template, funcs txttpl.FuncMap) error {
+	// No template: the request's subject, body and alt body go as given.
+	if tpl.Tpl == nil {
+		m.Body = []byte(m.Content)
+		return nil
+	}
+
 	data := struct {
 		Subscriber Subscriber
 		Tx         *TxMessage
