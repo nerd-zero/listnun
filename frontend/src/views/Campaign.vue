@@ -958,8 +958,8 @@ function goStep(k: StepKey) {
   stepDir.value = to < stepIndex.value ? 'ln-steps-prev' : 'ln-steps-next';
   step.value = k;
   window.history.replaceState(window.history.state, '', `#${k}`);
-  if (k === 'content' && (window as Loose).tinymce?.editors?.length > 0) {
-    nextTick(() => { (window as Loose).tinymce.editors[0].focus(); });
+  if (k === 'content' && (window as Loose).tinymce?.activeEditor) {
+    nextTick(() => { (window as Loose).tinymce.activeEditor.focus(); });
   }
 }
 
