@@ -48,9 +48,14 @@ jobs:
           node-version: "22"
 
       # Production dependencies ship to the browser, so high and critical
-      # advisories there fail the build.
+      # advisories there fail the build. yarn 1's --level only filters what
+      # is printed; its exit code is a bitmask of every severity found
+      # (4 moderate, 8 high, 16 critical), so check the high/critical bits.
       - name: Audit production dependencies
-        run: yarn audit --groups dependencies --level high
+        run: |
+          code=0
+          yarn audit --groups dependencies --level high || code=$?
+          exit $(( code & 24 ))
 
       # Dev dependencies (cypress, eslint, vitest) only run on developer
       # machines and in CI. Reported for visibility; some advisories in them
