@@ -46,12 +46,39 @@ func ForwardAddress(camp models.ReplyCampaign) string {
 // tenant's own mail server), with the replier as Reply-To so answering it
 // goes straight back to them.
 func ForwardMessage(camp models.ReplyCampaign, in PostmarkInbound, to string) models.Message {
+	return forwardMessage(in, to, forwardSource{
+		tenantID: camp.TenantID, from: camp.FromEmail, messenger: camp.Messenger,
+		subject: camp.Subject, what: fmt.Sprintf("your campaign %q", camp.Name),
+	})
+}
+
+// TxForwardMessage builds the forward of reply in to address to, the
+// caller's own Reply-To, like ForwardMessage does for a campaign.
+func TxForwardMessage(msg models.ReplyTxMessage, in PostmarkInbound, to string) models.Message {
+	return forwardMessage(in, to, forwardSource{
+		tenantID: msg.TenantID, from: msg.FromEmail, messenger: msg.Messenger,
+		subject: msg.Subject, what: fmt.Sprintf("your message %s to %s", msg.UUID, msg.Recipient),
+	})
+}
+
+// forwardSource is what a forward needs to know about the message the
+// reply answers.
+type forwardSource struct {
+	tenantID  int
+	from      string
+	messenger string
+	subject   string
+	// what names the message in the note on top: "your campaign ...".
+	what string
+}
+
+func forwardMessage(in PostmarkInbound, to string, src forwardSource) models.Message {
 	fromEmail, fromName := in.Sender()
 	who := fromEmail
 	if fromName != "" {
 		who = fmt.Sprintf("%s <%s>", fromName, fromEmail)
 	}
-	note := fmt.Sprintf("Reply from %s to your campaign %q.", who, camp.Name)
+	note := fmt.Sprintf("Reply from %s to %s.", who, src.what)
 	noteHTML := `<p style="font:13px sans-serif;color:#5c554b;margin:0 0 16px">` + html.EscapeString(note) + `</p>`
 
 	body := noteHTML + in.HTMLBody
@@ -65,18 +92,18 @@ func ForwardMessage(camp models.ReplyCampaign, in PostmarkInbound, to string) mo
 
 	subject := in.Subject
 	if strings.TrimSpace(subject) == "" {
-		subject = "Re: " + camp.Subject
+		subject = "Re: " + src.subject
 	}
 
-	messenger := camp.Messenger
+	messenger := src.messenger
 	if !strings.HasPrefix(messenger, emailMessenger) {
 		// A postback (HTTP) messenger can't deliver an email reply.
 		messenger = emailMessenger
 	}
 
 	return models.Message{
-		TenantID:    camp.TenantID,
-		From:        camp.FromEmail,
+		TenantID:    src.tenantID,
+		From:        src.from,
 		To:          []string{to},
 		Subject:     subject,
 		ContentType: models.CampaignContentTypeHTML,

@@ -65,7 +65,7 @@ func (c *Core) CreateTxMessage(ctx context.Context, tenantID int, m models.NewTx
 		return stmtx(tx, c.q.CreateTxMessage).Get(&id,
 			m.UUID, m.APIKeyID, m.Sender, m.TemplateID, m.TemplateName, m.SubscriberID,
 			m.Recipient, m.Subject, m.Status, m.Error, m.Messenger, m.SourceIP,
-			string(events), payload, m.Body, tenantID)
+			string(events), payload, m.Body, tenantID, m.Reference, m.ReplyForward)
 	})
 	if err != nil {
 		c.log.Printf("error recording tx message to %s: %v", m.Recipient, err)
@@ -76,7 +76,7 @@ func (c *Core) CreateTxMessage(ctx context.Context, tenantID int, m models.NewTx
 	if m.Status == models.TxStatusFailed {
 		c.enqueueTxWebhook(tenantID, txStatusRow{
 			ID: id, TenantID: tenantID, UUID: m.UUID, TemplateID: m.TemplateID,
-			Recipient: m.Recipient, Status: m.Status, Error: m.Error,
+			Recipient: m.Recipient, Status: m.Status, Error: m.Error, Reference: m.Reference,
 		}, m.Error)
 	}
 	return id, nil
@@ -116,6 +116,7 @@ type txStatusRow struct {
 	Status     string `db:"status"`
 	BounceType string `db:"bounce_type"`
 	Error      string `db:"error"`
+	Reference  string `db:"reference"`
 }
 
 // RecordTxSendResult records what the messenger did with a queued

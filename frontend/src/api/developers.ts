@@ -329,10 +329,10 @@ export const LOGO_TYPES = ['image/svg+xml', 'image/png', 'image/jpeg'];
 export const LOGO_MAX_BYTES = 1024 * 1024;
 export const LOGO_MIN_WIDTH = 240;
 
-export type WebhookEvent = 'message.sent' | 'message.delivered' | 'message.bounced' | 'message.failed';
+export type WebhookEvent = 'message.sent' | 'message.delivered' | 'message.bounced' | 'message.failed' | 'message.replied';
 
 // Events an endpoint can subscribe to, in the order the dialog lists them.
-export const WEBHOOK_EVENTS: WebhookEvent[] = ['message.sent', 'message.delivered', 'message.bounced', 'message.failed'];
+export const WEBHOOK_EVENTS: WebhookEvent[] = ['message.sent', 'message.delivered', 'message.bounced', 'message.failed', 'message.replied'];
 
 // The retry schedule (internal/webhooks): attempts and waits between them.
 export const WEBHOOK_MAX_ATTEMPTS = 8;

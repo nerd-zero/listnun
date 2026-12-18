@@ -14,6 +14,10 @@ const (
 	TxStatusDelivered = "delivered"
 	TxStatusBounced   = "bounced"
 	TxStatusFailed    = "failed"
+
+	// TxStatusReplied is only the status a message.replied event reports:
+	// a reply doesn't change a message's own status.
+	TxStatusReplied = "replied"
 )
 
 // Transactional message event types shown on a message's timeline.
@@ -24,7 +28,11 @@ const (
 	TxEventDelivered = "delivered"
 	TxEventBounced   = "bounced"
 	TxEventFailed    = "failed"
+	TxEventReplied   = "replied"
 )
+
+// TxReferenceMaxLen is the longest reference a caller may give a message.
+const TxReferenceMaxLen = 200
 
 // TxMessageIDHeader carries a message's log ID on the outgoing email and
 // in the POST /api/tx response (comma-separated for several recipients).
@@ -45,6 +53,7 @@ type TxLogMessage struct {
 	Status           string          `db:"status" json:"status"`
 	BounceType       null.String     `db:"bounce_type" json:"bounce_type"`
 	Error            string          `db:"error" json:"error"`
+	Reference        string          `db:"reference" json:"reference,omitempty"`
 	Messenger        string          `db:"messenger" json:"messenger"`
 	SourceIP         string          `db:"source_ip" json:"source_ip,omitempty"`
 	Payload          json.RawMessage `db:"payload" json:"payload,omitempty"`
@@ -76,6 +85,8 @@ type NewTxLogMessage struct {
 	Subject      string
 	Status       string
 	Error        string
+	Reference    string
+	ReplyForward string
 	Messenger    string
 	SourceIP     string
 	Payload      json.RawMessage

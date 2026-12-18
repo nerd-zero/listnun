@@ -86,3 +86,37 @@ type TenantReplies struct {
 	WebhookUsername string `json:"webhook_username"`
 	WebhookPassword string `json:"webhook_password"`
 } // @name TenantReplies
+
+// TxMessageReply is one reply to a transactional message, recorded by the
+// inbound mail webhook for a message sent with track_replies.
+type TxMessageReply struct {
+	ID                int64     `db:"id"`
+	UUID              string    `db:"uuid"`
+	TxMessageID       int64     `db:"tx_message_id"`
+	FromEmail         string    `db:"from_email"`
+	FromName          string    `db:"from_name"`
+	Subject           string    `db:"subject"`
+	TextBody          string    `db:"text_body"`
+	HTMLBody          string    `db:"html_body"`
+	StrippedText      string    `db:"stripped_text"`
+	IsAuto            bool      `db:"is_auto"`
+	ProviderMessageID string    `db:"provider_message_id"`
+	ReceivedAt        time.Time `db:"received_at"`
+}
+
+// ReplyTxMessage is what the inbound webhook needs to know about the
+// transactional message a reply answers: what its webhook event reports,
+// and who to forward the reply to (ReplyForward, the caller's own
+// Reply-To; empty when it gave none).
+type ReplyTxMessage struct {
+	ID           int64  `db:"id"`
+	TenantID     int    `db:"tenant_id"`
+	UUID         string `db:"uuid"`
+	TemplateID   int    `db:"template_id"`
+	Recipient    string `db:"recipient"`
+	Reference    string `db:"reference"`
+	Subject      string `db:"subject"`
+	FromEmail    string `db:"from_email"`
+	Messenger    string `db:"messenger"`
+	ReplyForward string `db:"reply_forward_to"`
+}

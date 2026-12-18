@@ -29,6 +29,7 @@ Endpoints must be public `https://` addresses. listnun refuses to call private, 
 | `message.delivered` | The receiving server accepted it. |
 | `message.bounced` | It bounced. |
 | `message.failed` | listnun couldn't send it. |
+| `message.replied` | The recipient replied to a message sent with `track_replies`. Automatic replies (out of office) don't send it. |
 
 ## The request
 
@@ -53,7 +54,36 @@ Listnun-Signature: t=1761141600,v1=5f2c…
 }
 ```
 
-`data.bounce` only appears on `message.bounced`, and `data.error` only on `message.failed`. `Listnun-Delivery-Id` is the same on every retry of a delivery, so you can use it to ignore duplicates.
+`data.bounce` only appears on `message.bounced`, and `data.error` only on `message.failed`. `data.reference` is the `reference` you gave when sending the message, on every event, and is left out when you gave none. `Listnun-Delivery-Id` is the same on every retry of a delivery, so you can use it to ignore duplicates.
+
+### message.replied
+
+```json
+{
+  "type": "message.replied",
+  "created_at": "2026-10-22T15:30:00Z",
+  "data": {
+    "message_id": "msg_01JAD5R9M3TB…",
+    "template_id": 3,
+    "recipient": "ada@example.com",
+    "status": "replied",
+    "reference": "order-1234",
+    "reply": {
+      "id": "6f1c…",
+      "from_email": "ada@example.com",
+      "from_name": "Ada",
+      "subject": "Re: Your order",
+      "text": "Thanks, that works.\n\nOn Thu …",
+      "stripped_text": "Thanks, that works.",
+      "html": "<p>Thanks, that works.</p>",
+      "provider_message_id": "73e6d360-…",
+      "received_at": "2026-10-22T15:29:58Z"
+    }
+  }
+}
+```
+
+`reply.stripped_text` is the reply without the quoted original, when it could be separated. Each reply is sent once, however many times the mail provider delivers it.
 
 ## Checking the signature
 

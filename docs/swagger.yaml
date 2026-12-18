@@ -2140,6 +2140,8 @@ definitions:
         type: array
       recipient:
         type: string
+      reference:
+        type: string
       sender:
         type: string
       source_ip:

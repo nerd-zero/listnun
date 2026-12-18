@@ -86,6 +86,9 @@ func (a *App) RepliesWebhook(c echo.Context) error {
 	}
 
 	ctx := c.Request().Context()
+	if ref.IsTx() {
+		return a.recordTxReply(c, ref, in)
+	}
 	camp, err := a.core.GetReplyCampaign(ctx, ref.TenantID, ref.CampaignID)
 	if errors.Is(err, core.ErrReplyCampaignNotFound) {
 		a.log.Printf("replies: tenant %d campaign %d not found for inbound message %s", ref.TenantID, ref.CampaignID, in.MessageID)
@@ -129,6 +132,52 @@ func (a *App) RepliesWebhook(c echo.Context) error {
 		}
 	}
 
+	return c.JSON(http.StatusOK, okResp{true})
+}
+
+// recordTxReply records a reply to a transactional message sent with
+// track_replies, reports it to the tenant's message.replied webhook
+// endpoints (not when it is an automatic reply) and forwards it to the
+// caller's own Reply-To, when the message had one. An unknown message (its
+// log entry pruned) gets a 403 like an unknown campaign.
+func (a *App) recordTxReply(c echo.Context, ref replies.Ref, in replies.PostmarkInbound) error {
+	ctx := c.Request().Context()
+	msg, err := a.core.GetReplyTxMessage(ctx, ref.TenantID, ref.TxMessageID)
+	if errors.Is(err, core.ErrReplyTxMessageNotFound) {
+		a.log.Printf("replies: tenant %d tx message %d not found for inbound message %s", ref.TenantID, ref.TxMessageID, in.MessageID)
+		return echo.NewHTTPError(http.StatusForbidden, "unknown message")
+	}
+	if err != nil {
+		a.log.Printf("replies: %v", err)
+		return echo.NewHTTPError(http.StatusInternalServerError, "error")
+	}
+
+	fromEmail, fromName := in.Sender()
+	replyID, inserted, err := a.core.InsertTxMessageReply(ctx, msg, models.TxMessageReply{
+		FromEmail:         fromEmail,
+		FromName:          fromName,
+		Subject:           in.Subject,
+		TextBody:          replies.TruncateUTF8(in.TextBody, maxReplyBody),
+		HTMLBody:          replies.TruncateUTF8(in.HTMLBody, maxReplyBody),
+		StrippedText:      replies.TruncateUTF8(in.StrippedTextReply, maxReplyBody),
+		IsAuto:            in.IsAutoReply(),
+		ProviderMessageID: in.MessageID,
+	})
+	if err != nil {
+		a.log.Printf("replies: %v", err)
+		return echo.NewHTTPError(http.StatusInternalServerError, "error")
+	}
+	if !inserted {
+		return c.JSON(http.StatusOK, okResp{true})
+	}
+
+	if to := strings.TrimSpace(msg.ReplyForward); to != "" {
+		if err := a.manager.PushMessage(replies.TxForwardMessage(msg, in, to)); err != nil {
+			a.log.Printf("replies: error forwarding reply %d to %s: %v", replyID, to, err)
+		} else if err := a.core.MarkTxMessageReplyForwarded(ctx, ref.TenantID, replyID, to); err != nil {
+			a.log.Printf("replies: %v", err)
+		}
+	}
 	return c.JSON(http.StatusOK, okResp{true})
 }
 

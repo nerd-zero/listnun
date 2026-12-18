@@ -99,3 +99,23 @@ func TestTruncateUTF8KeepsRunesWhole(t *testing.T) {
 		t.Error("a short string was changed")
 	}
 }
+
+func TestTxForwardMessage(t *testing.T) {
+	msg := models.ReplyTxMessage{
+		TenantID: 3, UUID: "msg_01ABC", Recipient: "ada@example.com", Subject: "Your order",
+		FromEmail: "shop@example.com", Messenger: "postback",
+	}
+	in := PostmarkInbound{FromFull: PostmarkAddress{Email: "ada@example.com"}, TextBody: "thanks", MessageID: "m1"}
+
+	got := TxForwardMessage(msg, in, "support@example.com")
+
+	if got.TenantID != 3 || got.From != "shop@example.com" || got.To[0] != "support@example.com" || got.Messenger != "email" {
+		t.Errorf("addressing = tenant %d from %q to %v via %q", got.TenantID, got.From, got.To, got.Messenger)
+	}
+	if got.Subject != "Re: Your order" || got.Headers.Get("Reply-To") != "ada@example.com" || got.Headers.Get(HeaderForwarded) == "" {
+		t.Errorf("subject %q headers %v", got.Subject, got.Headers)
+	}
+	if !strings.Contains(string(got.Body), "msg_01ABC") {
+		t.Errorf("body does not name the message: %s", got.Body)
+	}
+}
