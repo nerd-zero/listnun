@@ -66,6 +66,8 @@ type workspaceMail struct {
 	RootURL     string
 	LogoURL     string
 	UnsubHeader bool
+	SiteName    string
+	OptinEmail  models.OptinEmail
 }
 
 // errNoMessenger means neither the workspace nor the server has an e-mail
@@ -95,6 +97,8 @@ func (s *systemMail) workspace(ctx context.Context, tenantID int) workspaceMail 
 	w.LogoURL = set.AppLogoURL
 	w.Notify = set.AppNotifyEmails
 	w.UnsubHeader = set.PrivacyUnsubHeader
+	w.SiteName = set.AppSiteName
+	w.OptinEmail = set.OptinEmail
 	return w
 }
 
@@ -199,7 +203,7 @@ func (s *systemMail) optinNotify(tenantID int, sub models.Subscriber, listIDs []
 	}
 
 	w := s.workspace(ctx, tenantID)
-	out := subOptin{Subscriber: sub, Lists: lists}
+	out := subOptin{Subscriber: sub, Lists: lists, Custom: w.OptinEmail.Fill(sub, w.SiteName)}
 	q := url.Values{}
 	for _, l := range lists {
 		q.Add("l", l.UUID)
@@ -214,9 +218,13 @@ func (s *systemMail) optinNotify(tenantID int, sub models.Subscriber, listIDs []
 		hdr.Set("List-Unsubscribe", `<`+out.UnsubURL+`>`)
 	}
 
+	subject := out.Custom.Subject
+	if subject == "" {
+		subject = s.i18n.T("subscribers.optinSubject")
+	}
 	if err := s.sendAs(ctx, tenantID, w, systemMessage{
 		To:       []string{sub.Email},
-		Subject:  s.i18n.T("subscribers.optinSubject"),
+		Subject:  subject,
 		Template: notifs.TplSubscriberOptin,
 		Data:     out,
 		Headers:  hdr,

@@ -172,6 +172,12 @@ To edit the appearance of the public pages using CSS and Javascript, head to Set
 
 
 
+### Opt-in confirmation e-mail
+
+To change the wording of the opt-in confirmation e-mail, you don't need to edit any files: go to **Settings › General › Confirmation email** and set the subject, heading, message or button. Empty fields use the standard wording. The text is plain, and can use `{first_name}`, `{name}`, `{email}` and `{site_name}`.
+
+To change its layout, edit `subscriber-optin.html` as described below. A copy made before this setting was added keeps its own body text; only the subject from Settings applies to it.
+
 ### System e-mails
 
 | /static/email-templates/         |                                                                                                                                    |

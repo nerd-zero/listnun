@@ -1372,6 +1372,20 @@ definitions:
       url:
         type: string
     type: object
+  OptinEmail:
+    properties:
+      button:
+        type: string
+      heading:
+        type: string
+      message:
+        description: |-
+          Message replaces the greeting and introduction above the lists. A
+          blank line starts a new paragraph.
+        type: string
+      subject:
+        type: string
+    type: object
   OptinPending:
     properties:
       due:
@@ -1572,6 +1586,11 @@ definitions:
         type: boolean
       root_url:
         type: string
+      root_url_editable:
+        description: |-
+          RootURLEditable is whether Settings can change the root URL: only
+          without multi-tenancy, where the platform doesn't set it.
+        type: boolean
       scrub_enabled:
         type: boolean
       update:
@@ -1628,6 +1647,12 @@ definitions:
         items:
           type: string
         type: array
+      app.optin_email:
+        allOf:
+        - $ref: '#/definitions/OptinEmail'
+        description: |-
+          OptinEmail is the workspace's own wording for the opt-in confirmation
+          e-mail.
       app.root_url:
         type: string
       app.send_optin_confirmation:
