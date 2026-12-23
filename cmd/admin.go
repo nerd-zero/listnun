@@ -13,7 +13,10 @@ import (
 )
 
 type serverConfig struct {
-	RootURL            string `json:"root_url"`
+	RootURL string `json:"root_url"`
+	// RootURLEditable is whether Settings can change the root URL: only
+	// without multi-tenancy, where the platform doesn't set it.
+	RootURLEditable    bool   `json:"root_url_editable"`
 	FromEmail          string `json:"from_email"`
 	PublicSubscription struct {
 		Enabled          bool        `json:"enabled"`
@@ -75,13 +78,14 @@ func (a *App) requestRootURL(c echo.Context) string {
 func (a *App) GetServerConfig(c echo.Context) error {
 	tr := a.tracking.For(tenantID(c))
 	out := serverConfig{
-		RootURL:       a.requestRootURL(c),
-		FromEmail:     a.cfg.FromEmail,
-		Lang:          a.cfg.Lang,
-		Permissions:   a.cfg.PermissionsRaw,
-		HasLegacyUser: a.cfg.HasLegacyUser,
-		ConsoleURL:    a.cfg.ConsoleURL,
-		ReplyTracking: a.replies.Addresser(tenantID(c)) != nil,
+		RootURL:         a.requestRootURL(c),
+		RootURLEditable: !a.cfg.MultiTenancyEnabled,
+		FromEmail:       a.cfg.FromEmail,
+		Lang:            a.cfg.Lang,
+		Permissions:     a.cfg.PermissionsRaw,
+		HasLegacyUser:   a.cfg.HasLegacyUser,
+		ConsoleURL:      a.cfg.ConsoleURL,
+		ReplyTracking:   a.replies.Addresser(tenantID(c)) != nil,
 		Privacy: struct {
 			DisableTracking    bool `json:"disable_tracking"`
 			IndividualTracking bool `json:"individual_tracking"`

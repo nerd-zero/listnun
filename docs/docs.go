@@ -9984,6 +9984,24 @@ const docTemplate = `{
                 }
             }
         },
+        "OptinEmail": {
+            "type": "object",
+            "properties": {
+                "button": {
+                    "type": "string"
+                },
+                "heading": {
+                    "type": "string"
+                },
+                "message": {
+                    "description": "Message replaces the greeting and introduction above the lists. A\nblank line starts a new paragraph.",
+                    "type": "string"
+                },
+                "subject": {
+                    "type": "string"
+                }
+            }
+        },
         "OptinPending": {
             "type": "object",
             "properties": {
@@ -10277,6 +10295,10 @@ const docTemplate = `{
                 "root_url": {
                     "type": "string"
                 },
+                "root_url_editable": {
+                    "description": "RootURLEditable is whether Settings can change the root URL: only\nwithout multi-tenancy, where the platform doesn't set it.",
+                    "type": "boolean"
+                },
                 "scrub_enabled": {
                     "type": "boolean"
                 },
@@ -10357,6 +10379,14 @@ const docTemplate = `{
                     "items": {
                         "type": "string"
                     }
+                },
+                "app.optin_email": {
+                    "description": "OptinEmail is the workspace's own wording for the opt-in confirmation\ne-mail.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/OptinEmail"
+                        }
+                    ]
                 },
                 "app.root_url": {
                     "type": "string"

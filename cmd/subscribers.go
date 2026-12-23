@@ -47,6 +47,10 @@ type subOptin struct {
 	OptinURL string
 	UnsubURL string
 	Lists    []models.List
+
+	// Custom is the workspace's own wording, filled in for this
+	// subscriber. Empty fields use the built-in wording.
+	Custom models.OptinEmail
 }
 
 var (

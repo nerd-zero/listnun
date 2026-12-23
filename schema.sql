@@ -348,6 +348,7 @@ INSERT INTO settings (key, value) VALUES
     ('app.show_optin_page', 'true'),
     ('app.enable_public_archive_rss_content', 'true'),
     ('app.send_optin_confirmation', 'true'),
+    ('app.optin_email', '{"subject": "", "heading": "", "message": "", "button": ""}'),
     ('app.check_updates', 'true'),
     ('app.notify_emails', '[]'),
     ('app.lang', '"en"'),
