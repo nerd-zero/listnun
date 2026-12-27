@@ -1,6 +1,6 @@
 <template>
   <div class="richtext-editor" v-if="isRichtextReady">
-    <tiny-mce v-model="computedValue" :disabled="disabled" :init="richtextConf" />
+    <tiny-mce v-model="computedValue" :disabled="disabled" :init="richtextConf" :license-key="LICENSE_KEY" />
 
     <PvDialog v-model:visible="isRichtextSourceVisible" :style="{ width: '1200px' }" :closable="true" modal :aria-modal="true">
       <div class="richtext-dialog">
@@ -43,26 +43,22 @@ import { useMainStore } from '../store';
 import { useGlobal } from '../composables/useGlobal';
 import { readJSON, writeJSON } from '../safeStorage';
 import 'tinymce';
+import 'tinymce/models/dom';
 import 'tinymce/icons/default';
 import 'tinymce/plugins/anchor';
 import 'tinymce/plugins/autolink';
 import 'tinymce/plugins/autoresize';
 import 'tinymce/plugins/charmap';
-import 'tinymce/plugins/colorpicker';
-import 'tinymce/plugins/contextmenu';
 import 'tinymce/plugins/emoticons';
 import 'tinymce/plugins/emoticons/js/emojis';
 import 'tinymce/plugins/fullscreen';
 import 'tinymce/plugins/help';
-import 'tinymce/plugins/hr';
+import 'tinymce/plugins/help/js/i18n/keynav/en';
 import 'tinymce/plugins/image';
-import 'tinymce/plugins/imagetools';
 import 'tinymce/plugins/link';
 import 'tinymce/plugins/lists';
-import 'tinymce/plugins/paste';
 import 'tinymce/plugins/searchreplace';
 import 'tinymce/plugins/table';
-import 'tinymce/plugins/textcolor';
 import 'tinymce/plugins/visualblocks';
 import 'tinymce/plugins/visualchars';
 import 'tinymce/plugins/wordcount';
@@ -72,6 +68,12 @@ import 'tinymce/themes/silver';
 import { colors, uris } from '../constants';
 import CodeEditor from './CodeEditor.vue';
 import MediaPickerDialog from './MediaPickerDialog.vue';
+
+// TinyMCE 7+ is dual-licensed; 'gpl' accepts the open-source terms for this
+// self-hosted, AGPL-licensed build instead of requiring a commercial key.
+// Passed as the component's license-key prop: tinymce-vue overwrites any
+// license_key set in init, and without it the editor loads disabled.
+const LICENSE_KEY = 'gpl';
 
 const LANGS: Record<string, string> = {
   cs: 'cs',
@@ -109,6 +111,7 @@ const insertHTMLSnippet = ref('');
 const richtextConf = ref<any>({});
 const richTextSourceBody = ref('');
 let imageCallack: any = null;
+let editorInstance: any = null;
 
 const computedValue = computed({
   get: () => props.modelValue,
@@ -195,7 +198,7 @@ function onEditorDialogOpen(editor: any) {
         const node = (img && ed.getBody().contains(img)) ? img : getSelectedImage(ed);
         if (!node) return;
         if (shouldEmbed) { ed.dom.setAttrib(node, 'data-embed', 'true'); } else { node.removeAttribute('data-embed'); }
-        ed.fire('change');
+        ed.dispatch('change');
         ed.save();
         computedValue.value = ed.getContent();
       };
@@ -215,7 +218,7 @@ function onOpenInsertHTML() { isInsertHTMLVisible.value = true; }
 
 function onInsertHTML() {
   isInsertHTMLVisible.value = false;
-  (window as any).tinymce.editors[0].execCommand('mceInsertContent', false, insertHTMLSnippet.value);
+  editorInstance?.execCommand('mceInsertContent', false, insertHTMLSnippet.value);
   insertHTMLSnippet.value = '';
 }
 
@@ -224,7 +227,7 @@ function onFormatRichtextHTMLSnippet() { insertHTMLSnippet.value = beautifyHTML(
 
 function onSaveRichTextSource() {
   computedValue.value = richTextSourceBody.value;
-  (window as any).tinymce.editors[0].setContent(computedValue.value);
+  editorInstance?.setContent(computedValue.value);
   richTextSourceBody.value = '';
   isRichtextSourceVisible.value = false;
 }
@@ -237,6 +240,7 @@ function initRichtextEditor() {
     init_instance_callback: () => { isReady.value = true; },
     urlconverter_callback: onEditorURLConvert,
     setup: (editor: any) => {
+      editorInstance = editor;
       editor.addShortcut('ctrl+s', 'Save content', () => { $events.$emit('campaign.update', {}); });
       editor.addShortcut('f9', 'Preview', () => { $events.$emit('campaign.preview', {}); });
       editor.on('init', () => { editor.focus(); onEditorDialogOpen(editor); });
@@ -244,6 +248,8 @@ function initRichtextEditor() {
       editor.ui.registry.addButton('insert-html', { icon: 'code-sample', tooltip: 'Insert HTML', onAction: onOpenInsertHTML });
       editor.on('CloseWindow', () => { editor.selection.getNode().scrollIntoView(false); });
     },
+    // TinyMCE 7+ shows a "Get all features" upsell in the menu bar by default.
+    promotion: false,
     browser_spellcheck: true,
     min_height: 500,
     toolbar_sticky: true,
@@ -254,15 +260,15 @@ function initRichtextEditor() {
     extended_valid_elements: 'img[*]',
     plugins: [
       'anchor', 'autoresize', 'autolink', 'charmap', 'emoticons', 'fullscreen',
-      'help', 'hr', 'image', 'imagetools', 'link', 'lists', 'paste', 'searchreplace',
+      'help', 'image', 'link', 'lists', 'searchreplace',
       'table', 'visualblocks', 'visualchars', 'wordcount',
     ],
-    toolbar: `undo redo | formatselect styleselect fontsizeselect |
+    toolbar: `undo redo | blocks styles fontsize |
               bold italic underline strikethrough forecolor backcolor subscript superscript |
               alignleft aligncenter alignright alignjustify |
               bullist numlist table image insert-html | outdent indent | link hr removeformat |
               html fullscreen help`,
-    fontsize_formats: '10px 11px 12px 14px 15px 16px 18px 24px 36px',
+    font_size_formats: '10px 11px 12px 14px 15px 16px 18px 24px 36px',
     skin: false,
     content_css: false,
     content_style: `
@@ -273,8 +279,10 @@ function initRichtextEditor() {
       a { color: ${colors.primary}; }
       table, td { border-color: #ccc;}
     `,
-    language: LANGS[lang] || null,
-    language_url: LANGS[lang] ? `${uris.static}/tinymce/lang/${LANGS[lang]}.js` : null,
+    ...(LANGS[lang] ? {
+      language: LANGS[lang],
+      language_url: `${uris.static}/tinymce/lang/${LANGS[lang]}.js`,
+    } : {}),
     image_advtab: true,
     image_class_list: [
       { title: 'None', value: '' },

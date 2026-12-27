@@ -1,0 +1,65 @@
+name: Security
+
+# Scans dependencies for known CVEs: govulncheck for the Go backend (only
+# fails on vulnerabilities our code actually reaches) and yarn audit for the
+# frontend. PRs are scanned when they change dependencies; the weekly run
+# catches advisories published against dependencies that haven't changed.
+
+on:
+  pull_request:
+    paths:
+      - 'go.mod'
+      - 'go.sum'
+      - 'frontend/package.json'
+      - 'frontend/yarn.lock'
+      - '.github/workflows/security.yml'
+  push:
+    branches:
+      - main
+  schedule:
+    - cron: '0 6 * * 1' # Mondays 06:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  govulncheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run govulncheck
+        uses: golang/govulncheck-action@v1
+        with:
+          go-version-file: go.mod
+          go-package: ./...
+
+  yarn-audit:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      # Production dependencies ship to the browser, so high and critical
+      # advisories there fail the build. yarn 1's --level only filters what
+      # is printed; its exit code is a bitmask of every severity found
+      # (4 moderate, 8 high, 16 critical), so check the high/critical bits.
+      - name: Audit production dependencies
+        run: |
+          code=0
+          yarn audit --groups dependencies --level high || code=$?
+          exit $(( code & 24 ))
+
+      # Dev dependencies (cypress, eslint, vitest) only run on developer
+      # machines and in CI. Reported for visibility; some advisories in them
+      # have no fix within the tools' current major versions.
+      - name: Audit dev dependencies
+        continue-on-error: true
+        run: yarn audit --groups devDependencies --level high
