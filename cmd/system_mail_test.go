@@ -41,6 +41,12 @@ func TestMain(m *testing.M) {
 type fakeMailCore struct {
 	settings map[int]models.Settings
 	lists    []models.List
+	optinTpl map[int]models.Template
+}
+
+func (f *fakeMailCore) GetDefaultOptinTemplate(_ context.Context, tenantID int) (models.Template, bool, error) {
+	t, ok := f.optinTpl[tenantID]
+	return t, ok, nil
 }
 
 func (f *fakeMailCore) GetSettings(_ context.Context, tenantID int) (models.Settings, error) {

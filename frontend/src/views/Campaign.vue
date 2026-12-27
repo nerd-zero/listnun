@@ -1278,7 +1278,7 @@ onMounted(() => {
   $api.getTemplates().then((tpls) => {
     const list = tpls as Loose[];
     if (list.length > 0 && !form.content.templateId) {
-      const tpl = list.find((i) => i.isDefault === true);
+      const tpl = list.find((i) => i.isDefault === true && i.type === 'campaign');
       if (tpl) form.content.templateId = tpl.id;
     }
   });

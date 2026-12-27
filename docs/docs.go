@@ -7224,7 +7224,7 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "Template type (campaign, tx)",
+                        "description": "Template type (campaign, tx, optin)",
                         "name": "template_type",
                         "in": "formData"
                     },
@@ -7263,7 +7263,7 @@ const docTemplate = `{
                 "tags": [
                     "templates"
                 ],
-                "summary": "Send a test of a campaign template",
+                "summary": "Send a test of a campaign or opt-in template",
                 "operationId": "testTemplate",
                 "parameters": [
                     {
@@ -7463,6 +7463,42 @@ const docTemplate = `{
                     },
                     "404": {
                         "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/echo.HTTPError"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "templates"
+                ],
+                "summary": "Stop using an opt-in template",
+                "operationId": "unsetDefaultTemplate",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Template ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/Template"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/echo.HTTPError"
                         }
@@ -11021,7 +11057,7 @@ const docTemplate = `{
                     }
                 },
                 "subject": {
-                    "description": "Subject is only for type=tx.",
+                    "description": "Subject is only for type=tx and optin.",
                     "type": "string"
                 },
                 "type": {
@@ -11045,8 +11081,12 @@ const docTemplate = `{
                         "type": "string"
                     }
                 },
+                "subject": {
+                    "description": "Subject is only for optin.",
+                    "type": "string"
+                },
                 "type": {
-                    "description": "Type is campaign or campaign_visual.",
+                    "description": "Type is campaign, campaign_visual or optin.",
                     "type": "string"
                 }
             }
@@ -11286,7 +11326,7 @@ const docTemplate = `{
                     }
                 },
                 "subject": {
-                    "description": "Subject is only for type=tx.",
+                    "description": "Subject is only for type=tx and optin.",
                     "type": "string"
                 },
                 "type": {
