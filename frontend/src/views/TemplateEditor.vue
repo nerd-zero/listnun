@@ -1,7 +1,8 @@
 <template>
-  <!-- TemplateEditor: one campaign template on its own page. Code on the
-       left, the rendered preview on the right, Save and Send test on top. -->
-  <div class="tpe" :class="{ 'is-visual': form.type === 'campaign_visual' }">
+  <!-- TemplateEditor: one campaign or confirmation email template on its own
+       page. Code on the left, the rendered preview on the right, Save and
+       Send test on top. -->
+  <div class="tpe" :class="{ 'is-visual': isVisual }">
     <header class="tpe-head">
       <router-link :to="{ name: 'templates' }" class="tpe-back" :aria-label="$t('globals.terms.templates')">
         <i class="pi pi-chevron-left" aria-hidden="true" />
@@ -16,22 +17,37 @@
         :disabled="!canManage"
         data-cy="tpl-name"
       />
-      <status-tag v-if="form.isDefault" status="active" :label="$t('templates.default')" />
-      <!-- A new template picks HTML or Visual once; it can't change later. -->
-      <PvSelectButton
-        v-if="!isEditing"
-        v-model="form.type"
-        :options="typeOptions"
-        option-label="label"
-        option-value="value"
-        :allow-empty="false"
-        :aria-label="$t('globals.fields.type')"
-      />
-      <span v-else-if="form.type === 'campaign_visual'" class="ln-attr">{{ $t('templates.typeCampaignVisual') }}</span>
-      <span v-if="isEditing" class="ln-small tpe-used">{{ usedLabel }}</span>
+      <status-tag v-if="form.isDefault" status="active" :label="isOptin ? $t('templates.optin.inUse') : $t('templates.default')" />
+      <!-- A new template picks what it's for, and HTML or Visual, once;
+           they can't change later. -->
+      <template v-if="!isEditing">
+        <PvSelectButton
+          v-model="purpose"
+          :options="purposeOptions"
+          option-label="label"
+          option-value="value"
+          :allow-empty="false"
+          :aria-label="$t('templates.usedFor')"
+          data-cy="tpl-purpose"
+        />
+        <PvSelectButton
+          v-model="isVisual"
+          :options="editorOptions"
+          option-label="label"
+          option-value="value"
+          :allow-empty="false"
+          :aria-label="$t('templates.editor')"
+          data-cy="tpl-editor"
+        />
+      </template>
+      <template v-else>
+        <span v-if="isOptin" class="ln-attr">{{ $t('templates.optin.title') }}</span>
+        <span v-if="isVisual" class="ln-attr">{{ $t('templates.visual') }}</span>
+      </template>
+      <span v-if="isEditing && !isOptin" class="ln-small tpe-used">{{ usedLabel }}</span>
       <span class="tpe-spacer" />
       <PvButton
-        v-if="canManage && form.type === 'campaign'"
+        v-if="canManage && (isOptin || form.type === 'campaign')"
         :label="$t('templates.sendTest')"
         severity="secondary"
         outlined
@@ -39,21 +55,37 @@
         @click="openTest"
       />
       <PvButton
+        v-if="canManage && isEditing && isOptin && !form.isDefault"
+        :label="$t('templates.optin.use')"
+        severity="secondary"
+        outlined
+        :loading="using"
+        :disabled="dirty"
+        data-cy="btn-use-optin"
+        @click="useForOptin"
+      />
+      <PvButton
         v-if="canManage"
         :label="$t('templates.save')"
         :loading="saving"
-        :disabled="!dirty || !form.name.trim()"
+        :disabled="!dirty || !form.name.trim() || (isOptin && !form.subject.trim())"
         data-cy="btn-save"
         @click="save"
       />
     </header>
+
+    <div v-if="isOptin && !loadingTpl" class="tpe-subject">
+      <label for="tpe-subject">{{ $t('templates.subject') }}</label>
+      <PvInputText id="tpe-subject" v-model="form.subject" name="subject" :maxlength="500" :disabled="!canManage" data-cy="tpl-subject" />
+    </div>
 
     <PvSkeleton v-if="loadingTpl" height="70vh" class="tpe-skel" />
 
     <div v-else class="tpe-body">
       <section class="tpe-code">
         <visual-editor
-          v-if="form.type === 'campaign_visual'"
+          v-if="isVisual"
+          :key="purpose"
           name="body"
           :source="form.bodySource"
           height="calc(100vh - 190px)"
@@ -69,16 +101,19 @@
           <details class="tpe-vars">
             <summary>
               <strong>{{ $t('templates.variables') }}</strong>
-              <span class="ln-small">{{ $t('templates.variablesHelp') }}</span>
+              <span class="ln-small">{{ isOptin ? $t('templates.optin.variablesHelp') : $t('templates.variablesHelp') }}</span>
             </summary>
             <dl>
-              <template v-for="v in VARIABLES" :key="v.code">
+              <template v-for="v in (isOptin ? OPTIN_VARIABLES : VARIABLES)" :key="v.code">
                 <dt><code class="ln-mono">{{ v.code }}</code></dt>
                 <dd>{{ $t(v.label) }}</dd>
               </template>
             </dl>
           </details>
-          <p class="ln-small tpe-must">
+          <p v-if="isOptin" class="ln-small tpe-must" :class="{ 'tpe-warn': !hasOptinLink(form.body) }">
+            {{ $t('templates.optin.linkHelp', { tag: OPTIN_TAG }) }}
+          </p>
+          <p v-else class="ln-small tpe-must">
             <i18n-t keypath="templates.placeholderHint" tag="span">
               <template #tag><code class="ln-mono">{{ CONTENT_TAG }}</code></template>
             </i18n-t>
@@ -90,9 +125,12 @@
             </i18n-t>
           </p>
         </template>
+        <p v-if="isVisual && isOptin" class="ln-small tpe-visual-help" :class="{ 'is-missing': form.body && !hasOptinLink(form.body) }">
+          {{ $t('templates.optin.visualHelp', { tag: OPTIN_TAG, tags: OPTIN_TEXT_TAGS }) }}
+        </p>
       </section>
 
-      <section v-if="form.type !== 'campaign_visual'" class="tpe-preview" :aria-label="$t('templates.preview')">
+      <section v-if="!isVisual" class="tpe-preview" :aria-label="$t('templates.preview')">
         <div class="tpe-preview-head">
           <strong>{{ $t('templates.preview') }}</strong>
           <PvSelectButton
@@ -131,7 +169,7 @@
       <form class="tpe-test-form" @submit.prevent="sendTest">
         <label for="tpe-test-to" class="ln-field-label">{{ $t('templates.sendTestTo') }}</label>
         <PvInputText id="tpe-test-to" v-model="testTo" type="text" autocomplete="email" data-cy="test-to" />
-        <p class="ln-small">{{ $t('templates.sendTestHelp') }}</p>
+        <p class="ln-small">{{ isOptin ? $t('templates.optin.sendTestHelp') : $t('templates.sendTestHelp') }}</p>
         <PvButton type="submit" :label="$t('templates.sendTest')" :loading="testing" :disabled="!testTo.trim()" data-cy="btn-send-test-go" />
       </form>
     </PvPopover>
@@ -154,6 +192,9 @@ import ConfirmAction from '../components/ui/ConfirmAction.vue';
 import { getTemplates as templatesApi } from '../api/generated/endpoints/templates/templates';
 import { getUsers as usersApi } from '../api/generated/endpoints/users/users';
 import { hasUnsubLink } from '../composables/unsubLink';
+import {
+  hasOptinLink, OPTIN_STARTER_HTML, OPTIN_STARTER_VISUAL, OPTIN_SUBJECT, OPTIN_TAG, OPTIN_TEXT_TAGS, OPTIN_VARIABLES,
+} from '../composables/optinTemplate';
 
 // A template as the API returns it, camelCased.
 type Loose = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -205,7 +246,7 @@ const router = useRouter();
 const { $utils, $can } = useGlobal();
 const { isDark } = useDarkMode();
 const {
-  getTemplate, createTemplate, updateTemplate, testTemplate,
+  getTemplate, createTemplate, updateTemplate, testTemplate, setDefaultTemplate,
 } = templatesApi();
 const { getUserProfile } = usersApi();
 const { t, n } = useI18n();
@@ -215,22 +256,34 @@ const isEditing = computed(() => route.params.id !== 'new');
 const loadingTpl = ref(isEditing.value);
 const saving = ref(false);
 const testing = ref(false);
+const using = ref(false);
 const previewHtml = ref('');
 const previewError = ref('');
 const device = ref<'desktop' | 'mobile'>('desktop');
 const testPop = ref<Popover | null>(null);
 const testTo = ref('');
 const form = reactive<Loose>({
-  id: 0, name: '', type: 'campaign', body: '', bodySource: null, isDefault: false, campaignCount: 0,
+  id: 0, name: '', type: 'campaign', subject: '', body: '', bodySource: null, isDefault: false, campaignCount: 0,
 });
 // What was last saved, to tell when there's something to save.
 const saved = ref('');
-const snapshot = () => JSON.stringify([form.name, form.body, form.bodySource]);
+const snapshot = () => JSON.stringify([form.name, form.subject, form.body, form.bodySource]);
 const dirty = computed(() => snapshot() !== saved.value);
 
-const typeOptions = computed(() => [
-  { label: t('templates.typeCampaignHTML'), value: 'campaign' },
-  { label: t('templates.typeCampaignVisual'), value: 'campaign_visual' },
+// What the template is for, and which editor makes it. A campaign template
+// has a type for each editor; a confirmation email made in the visual
+// editor is one with a bodySource.
+const purpose = ref<'campaign' | 'optin'>('campaign');
+const isVisual = ref(false);
+const isOptin = computed(() => purpose.value === 'optin');
+
+const purposeOptions = computed(() => [
+  { label: t('templates.forCampaigns'), value: 'campaign' },
+  { label: t('templates.optin.title'), value: 'optin' },
+]);
+const editorOptions = computed(() => [
+  { label: t('templates.html'), value: false },
+  { label: t('templates.visual'), value: true },
 ]);
 
 const deviceOptions = computed(() => [
@@ -251,7 +304,7 @@ function schedulePreview() {
 // The preview posts the body straight to the server; errors (such as a
 // missing content tag while typing) show in place of the preview.
 function renderPreview() {
-  if (form.type === 'campaign_visual' || !form.body) {
+  if (isVisual.value || !form.body) {
     previewHtml.value = '';
     return;
   }
@@ -281,7 +334,7 @@ function onChangeVisualEditor({ source, body }: { source: unknown; body: string 
 function save() {
   saving.value = true;
   const payload = {
-    name: form.name.trim(), type: form.type, body: form.body, body_source: form.bodySource,
+    name: form.name.trim(), type: form.type, subject: isOptin.value ? form.subject.trim() : '', body: form.body, body_source: form.bodySource,
   };
   const req = isEditing.value ? updateTemplate(form.id, payload as never) : createTemplate(payload as never);
   req.then((d) => {
@@ -290,6 +343,15 @@ function save() {
     $utils.toast(t(isEditing.value ? 'globals.messages.updated' : 'globals.messages.created', { name: tpl.name }));
     if (!isEditing.value) router.replace({ name: 'template', params: { id: String(tpl.id) } });
   }).finally(() => { saving.value = false; });
+}
+
+// Sends confirmation emails with this template from now on.
+function useForOptin() {
+  using.value = true;
+  setDefaultTemplate(form.id).then(() => {
+    form.isDefault = true;
+    $utils.toast(t('templates.optin.nowUsed', { name: form.name }));
+  }).finally(() => { using.value = false; });
 }
 
 function openTest(e: Event) {
@@ -302,7 +364,9 @@ function openTest(e: Event) {
 function sendTest() {
   const emails = testTo.value.split(/[,\s]+/).filter(Boolean);
   testing.value = true;
-  testTemplate({ type: form.type, body: form.body, emails } as never)
+  testTemplate({
+    type: form.type, subject: form.subject, body: form.body, emails,
+  } as never)
     .then(() => {
       testPop.value?.hide();
       $utils.toast(t('templates.testSent', { to: emails.join(', ') }));
@@ -310,10 +374,26 @@ function sendTest() {
     .finally(() => { testing.value = false; });
 }
 
+// Puts a new template's starting point in the editor.
+function startNew() {
+  if (isOptin.value) {
+    form.type = 'optin';
+    form.subject = form.subject || OPTIN_SUBJECT;
+    form.body = isVisual.value ? '' : OPTIN_STARTER_HTML;
+    form.bodySource = isVisual.value ? OPTIN_STARTER_VISUAL : null;
+    return;
+  }
+  form.type = isVisual.value ? 'campaign_visual' : 'campaign';
+  form.subject = '';
+  form.body = isVisual.value ? '' : STARTER_HTML;
+  form.bodySource = null;
+}
+
 function load() {
   if (!isEditing.value) {
-    form.type = route.query.type === 'campaign_visual' ? 'campaign_visual' : 'campaign';
-    if (form.type === 'campaign') form.body = STARTER_HTML;
+    purpose.value = route.query.type === 'optin' ? 'optin' : 'campaign';
+    isVisual.value = route.query.type === 'campaign_visual';
+    startNew();
     saved.value = snapshot();
     renderPreview();
     return;
@@ -321,6 +401,8 @@ function load() {
   getTemplate(Number(route.params.id)).then((d) => {
     Object.assign(form, d as unknown as Loose);
     if (form.body === null || form.body === undefined) form.body = '';
+    purpose.value = form.type === 'optin' ? 'optin' : 'campaign';
+    isVisual.value = form.type === 'campaign_visual' || (isOptin.value && !!form.bodySource);
     saved.value = snapshot();
     renderPreview();
   }).finally(() => { loadingTpl.value = false; });
@@ -351,10 +433,8 @@ onBeforeRouteLeave((_to, _from, next) => {
 });
 
 watch(() => [form.body, form.type], schedulePreview);
-watch(() => form.type, (type) => {
-  if (isEditing.value) return;
-  if (type === 'campaign_visual' && form.body === STARTER_HTML) form.body = '';
-  if (type === 'campaign' && !form.body) form.body = STARTER_HTML;
+watch([purpose, isVisual], () => {
+  if (!isEditing.value) startNew();
 });
 onMounted(() => {
   load();
@@ -404,6 +484,20 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload));
   &:hover, &:focus { border-color: var(--ln-border); background: var(--ln-surface); }
 }
 .tpe-spacer { flex: 1; }
+.tpe-subject {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 24px;
+  border-bottom: 1px solid var(--ln-border);
+  background: var(--ln-surface);
+  label { font-size: 13px; font-weight: 600; }
+  input { flex: 1; min-width: 0; max-width: 640px; }
+}
+.tpe-visual-help {
+  margin: 12px 0 0;
+  &.is-missing { color: var(--ln-warn-fg); }
+}
 .tpe-skel { margin: 24px; }
 .tpe-body {
   flex: 1;

@@ -34,11 +34,12 @@
         <div class="tpls-body">
           <div class="tpls-title">
             <router-link :to="editLink(tpl)" class="ln-row-title" data-cy="btn-edit">{{ tpl.name }}</router-link>
-            <status-tag v-if="tpl.isDefault" status="active" :label="$t('templates.default')" />
+            <status-tag v-if="tpl.isDefault" status="active" :label="tpl.type === 'optin' ? $t('templates.optin.inUse') : $t('templates.default')" />
           </div>
           <div class="tpls-meta">
-            <span v-if="tpl.type === 'campaign_visual'" class="ln-attr" data-cy="type-campaign_visual">{{ $t('templates.visual') }}</span>
-            <span class="ln-small">{{ tpl.campaignCount ? $t('templates.usedBy', { num: tpl.campaignCount }, tpl.campaignCount) : $t('templates.unused') }}</span>
+            <span v-if="tpl.type === 'optin'" class="ln-attr" data-cy="type-optin">{{ $t('templates.optin.title') }}</span>
+            <span v-if="tpl.type === 'campaign_visual' || (tpl.type === 'optin' && tpl.bodySource)" class="ln-attr" data-cy="type-campaign_visual">{{ $t('templates.visual') }}</span>
+            <span v-if="tpl.type !== 'optin'" class="ln-small">{{ tpl.campaignCount ? $t('templates.usedBy', { num: tpl.campaignCount }, tpl.campaignCount) : $t('templates.unused') }}</span>
             <span class="ln-dialog-form-spacer" />
             <button
             v-if="$can('templates:manage')"
@@ -107,12 +108,13 @@ interface PopupMenu { toggle: (e: Event) => void }
 const { $utils } = useGlobal();
 const store = useMainStore();
 const {
-  listTemplates, createTemplate, deleteTemplate, setDefaultTemplate,
+  listTemplates, createTemplate, deleteTemplate, setDefaultTemplate, unsetDefaultTemplate,
 } = templatesApi();
 const { t } = useI18n();
 const router = useRouter();
 const { refreshTick, loading } = storeToRefs(store);
-// Campaign templates only: transactional ones are edited under Developers.
+// Campaign and confirmation email templates: transactional ones are edited
+// under Developers.
 const templates = computed<Loose[]>(() => ((store.templates as Loose[]) || []).filter((x) => x.type !== 'tx'));
 const menu = ref<PopupMenu | null>(null);
 const menuFor = ref<Loose | null>(null);
@@ -140,9 +142,9 @@ function fetchTemplates() {
 function askDefault(tpl: Loose) {
   Object.assign(confirm, {
     open: true,
-    title: t('templates.defaultTitle', { name: tpl.name }),
-    text: t('templates.defaultText'),
-    label: t('templates.makeDefault'),
+    title: t(tpl.type === 'optin' ? 'templates.optin.useTitle' : 'templates.defaultTitle', { name: tpl.name }),
+    text: t(tpl.type === 'optin' ? 'templates.optin.useText' : 'templates.defaultText'),
+    label: t(tpl.type === 'optin' ? 'templates.optin.use' : 'templates.makeDefault'),
     danger: false,
     run: () => {
       confirm.busy = true;
@@ -155,11 +157,30 @@ function askDefault(tpl: Loose) {
   });
 }
 
+// Goes back to the standard confirmation email.
+function askStopUsing(tpl: Loose) {
+  Object.assign(confirm, {
+    open: true,
+    title: t('templates.optin.stopTitle', { name: tpl.name }),
+    text: t('templates.optin.stopText'),
+    label: t('templates.optin.stop'),
+    danger: false,
+    run: () => {
+      confirm.busy = true;
+      unsetDefaultTemplate(tpl.id).then(() => {
+        confirm.open = false;
+        fetchTemplates();
+        $utils.toast(t('globals.messages.updated', { name: tpl.name }));
+      }).finally(() => { confirm.busy = false; });
+    },
+  });
+}
+
 function askDelete(tpl: Loose) {
   Object.assign(confirm, {
     open: true,
     title: t('templates.deleteTitle', { name: tpl.name }),
-    text: tpl.type === 'tx' ? t('templates.deleteTxText') : t('templates.deleteText'),
+    text: tpl.type === 'optin' ? t('templates.optin.deleteText') : t('templates.deleteText'),
     label: t('globals.buttons.delete'),
     danger: true,
     run: () => {
@@ -200,6 +221,11 @@ const menuItems = computed<MenuItem[]>(() => {
   ];
   if (!tpl.isDefault && tpl.type === 'campaign') {
     items.push({ label: t('templates.makeDefault'), icon: 'pi pi-check-circle', command: () => askDefault(tpl) });
+  }
+  if (tpl.type === 'optin') {
+    items.push(tpl.isDefault
+      ? { label: t('templates.optin.stop'), icon: 'pi pi-undo', command: () => askStopUsing(tpl) }
+      : { label: t('templates.optin.use'), icon: 'pi pi-check-circle', command: () => askDefault(tpl) });
   }
   if (!tpl.isDefault) {
     items.push({ separator: true }, {

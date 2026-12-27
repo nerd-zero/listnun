@@ -25,10 +25,26 @@ UPDATE templates SET
 WHERE id = $1;
 
 -- name: set-default-template
-WITH u AS (
-    UPDATE templates SET is_default=true WHERE id=$1 AND type='campaign' RETURNING id
+-- A workspace has one default for campaigns and one for opt-in e-mails.
+-- Setting one leaves the other. u runs after the main statement, so there
+-- are never two defaults of a kind.
+WITH t AS (
+    SELECT tenant_id, type FROM templates WHERE id = $1 AND type IN ('campaign', 'optin')
+),
+u AS (
+    UPDATE templates SET is_default=true WHERE id = (SELECT $1::INT FROM t)
 )
-UPDATE templates SET is_default=false WHERE id != $1;
+UPDATE templates SET is_default=false FROM t
+    WHERE templates.id != $1 AND templates.is_default AND templates.tenant_id = t.tenant_id
+    AND (templates.type = 'optin') = (t.type = 'optin');
+
+-- name: unset-default-optin-template
+-- Goes back to the standard opt-in e-mail.
+UPDATE templates SET is_default=false WHERE id = $1 AND type = 'optin';
+
+-- name: get-default-optin-template
+SELECT id, name, type, subject, body, tenant_id FROM templates
+    WHERE tenant_id = $1 AND type = 'optin' AND is_default = true LIMIT 1;
 
 -- name: delete-template
 -- Delete a template as long as there's more than one. On deletion, set all campaigns

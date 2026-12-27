@@ -62,20 +62,29 @@
       </set-row>
     </set-card>
 
-    <set-card :title="$t('settings.optinEmail.title')" :help="$t('settings.optinEmail.help')" collapsible :summary="optinSummary">
-      <set-row :label="$t('settings.optinEmail.subject')" label-for="set-optin-subject">
-        <PvInputText id="set-optin-subject" v-model="data['app.optin_email'].subject" name="optin_subject" :placeholder="$t('subscribers.optinSubject')" :maxlength="200" />
+    <set-card :title="$t('settings.optinEmail.title')" :help="optinTemplate ? $t('settings.optinEmail.helpOwn') : $t('settings.optinEmail.help')" collapsible :summary="optinSummary">
+      <set-row :label="$t('settings.optinEmail.design')" :help="optinTemplate ? $t('settings.optinEmail.designOwnHelp') : $t('settings.optinEmail.designHelp')">
+        <span class="set-optin-design">
+          <span>{{ optinTemplate ? optinTemplate.name : $t('settings.optinEmail.standard') }}</span>
+          <router-link v-if="optinTemplate" :to="{ name: 'template', params: { id: String(optinTemplate.id) } }">{{ $t('templates.editTemplate') }}</router-link>
+          <router-link v-else-if="$can('templates:manage')" :to="{ name: 'template', params: { id: 'new' }, query: { type: 'optin' } }">{{ $t('settings.optinEmail.create') }}</router-link>
+        </span>
       </set-row>
-      <set-row :label="$t('settings.optinEmail.heading')" label-for="set-optin-heading">
-        <PvInputText id="set-optin-heading" v-model="data['app.optin_email'].heading" name="optin_heading" :placeholder="$t('email.optin.confirmSubTitle')" :maxlength="200" />
-      </set-row>
-      <set-row :label="$t('settings.optinEmail.message')" :help="$t('settings.optinEmail.messageHelp')" label-for="set-optin-message" wide>
-        <PvTextarea id="set-optin-message" v-model="data['app.optin_email'].message" name="optin_message" rows="6" :placeholder="defaultOptinMessage" :maxlength="5000" />
-      </set-row>
-      <set-row :label="$t('settings.optinEmail.button')" label-for="set-optin-button">
-        <PvInputText id="set-optin-button" v-model="data['app.optin_email'].button" name="optin_button" :placeholder="$t('email.optin.confirmSub')" :maxlength="100" />
-      </set-row>
-      <p class="ln-small">{{ $t('settings.optinEmail.tags') }} <code>{{ OPTIN_TAGS }}</code></p>
+      <template v-if="!optinTemplate">
+        <set-row :label="$t('settings.optinEmail.subject')" label-for="set-optin-subject">
+          <PvInputText id="set-optin-subject" v-model="data['app.optin_email'].subject" name="optin_subject" :placeholder="$t('subscribers.optinSubject')" :maxlength="200" />
+        </set-row>
+        <set-row :label="$t('settings.optinEmail.heading')" label-for="set-optin-heading">
+          <PvInputText id="set-optin-heading" v-model="data['app.optin_email'].heading" name="optin_heading" :placeholder="$t('email.optin.confirmSubTitle')" :maxlength="200" />
+        </set-row>
+        <set-row :label="$t('settings.optinEmail.message')" :help="$t('settings.optinEmail.messageHelp')" label-for="set-optin-message" wide>
+          <PvTextarea id="set-optin-message" v-model="data['app.optin_email'].message" name="optin_message" rows="6" :placeholder="defaultOptinMessage" :maxlength="5000" />
+        </set-row>
+        <set-row :label="$t('settings.optinEmail.button')" label-for="set-optin-button">
+          <PvInputText id="set-optin-button" v-model="data['app.optin_email'].button" name="optin_button" :placeholder="$t('email.optin.confirmSub')" :maxlength="100" />
+        </set-row>
+        <p class="ln-small set-optin-tags">{{ $t('settings.optinEmail.tags') }} <code>{{ OPTIN_TAGS }}</code></p>
+      </template>
     </set-card>
 
     <set-card :title="$t('settings.ws.advanced')" :help="$t('settings.ws.advancedHelp')" collapsible :summary="advancedSummary">
@@ -102,10 +111,12 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { storeToRefs } from 'pinia';
 import { useI18n } from 'vue-i18n';
 import { useMainStore } from '@/store';
+import { useGlobal } from '@/composables/useGlobal';
+import { getTemplates as templatesApi } from '@/api/generated/endpoints/templates/templates';
 import SetCard from '@/components/ui/SetCard.vue';
 import SetRow from '@/components/ui/SetRow.vue';
 
@@ -122,8 +133,22 @@ const langs = computed(() => ((serverConfig.value as Loose).langs || []) as Loos
 const OPTIN_TAGS = '{first_name} {name} {email} {site_name}';
 
 const defaultOptinMessage = computed(() => `${t('email.optin.confirmSubWelcome')} {first_name}\n\n${t('email.optin.confirmSubInfo')}`);
-const optinSummary = computed(() => (Object.values(data['app.optin_email']).some(Boolean)
+
+// The workspace's own confirmation email template, when it uses one: the
+// wording above is then only the fallback.
+const { $can } = useGlobal();
+const optinTemplate = ref<Loose | null>(null);
+onMounted(() => {
+  if (!$can('templates:get')) return;
+  templatesApi().listTemplates({ no_body: true }).then((list) => {
+    optinTemplate.value = (list as unknown as Loose[]).find((x) => x.type === 'optin' && x.isDefault) || null;
+  });
+});
+
+const optinWording = computed(() => (Object.values(data['app.optin_email']).some(Boolean)
   ? t('settings.optinEmail.custom') : t('settings.optinEmail.default')));
+const optinSummary = computed(() => (optinTemplate.value
+  ? t('settings.optinEmail.usesTemplate', { name: optinTemplate.value.name }) : optinWording.value));
 
 // A new install's root URL is localhost, which no recipient can open.
 const isLocalRootURL = computed(() => /^https?:\/\/(localhost|127\.|\[::1\])/i.test(data['app.root_url'] || ''));
@@ -135,3 +160,8 @@ const advancedSummary = computed(() => {
   return data['app.logo_url'] ? t('settings.ws.summaryLogo', { lang }) : t('settings.ws.summary', { lang });
 });
 </script>
+
+<style scoped lang="scss">
+.set-optin-design { display: inline-flex; flex-wrap: wrap; gap: 6px 14px; align-items: baseline; }
+.set-optin-tags { margin: 0; padding: 14px 20px; }
+</style>
