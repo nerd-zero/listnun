@@ -21,6 +21,10 @@ type Settings struct {
 	CheckUpdates                  bool     `json:"app.check_updates"`
 	AppLang                       string   `json:"app.lang"`
 
+	// OptinEmail is the workspace's own wording for the opt-in confirmation
+	// e-mail.
+	OptinEmail OptinEmail `json:"app.optin_email"`
+
 	AppBatchSize             int    `json:"app.batch_size"`
 	AppConcurrency           int    `json:"app.concurrency"`
 	AppMaxSendErrors         int    `json:"app.max_send_errors"`

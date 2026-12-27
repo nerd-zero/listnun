@@ -205,8 +205,16 @@ func (a *App) UpdateSettings(c echo.Context) error {
 		set.SMTP[i].FromAddresses = addrs
 	}
 
-	// Always remove the trailing slash from the app root URL.
-	set.AppRootURL = strings.TrimRight(set.AppRootURL, "/")
+	set.AppRootURL, err = settingsRootURL(cur.AppRootURL, set.AppRootURL, a.cfg.MultiTenancyEnabled)
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest,
+			a.i18n.Ts("globals.messages.invalidFields", "name", a.i18n.T("settings.general.rootURL")))
+	}
+
+	set.OptinEmail, err = set.OptinEmail.Normalize()
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, a.i18n.T("globals.messages.invalidData")+": opt-in email: "+err.Error())
+	}
 
 	// Bounce boxes.
 	for i, s := range set.BounceBoxes {
@@ -396,6 +404,32 @@ func (a *App) UpdateSettings(c echo.Context) error {
 	return c.JSON(http.StatusOK, okResp{true})
 }
 
+// errInvalidRootURL means a root URL isn't an absolute http(s) address.
+var errInvalidRootURL = errors.New("invalid root URL")
+
+// settingsRootURL returns the root URL to store when a settings save asks
+// for next. With multi-tenancy the platform sets it from the workspace's
+// address, so cur stays. A value that isn't changing isn't checked, so an
+// old invalid one doesn't block saving everything else.
+func settingsRootURL(cur, next string, multiTenant bool) (string, error) {
+	if multiTenant || next == cur {
+		return cur, nil
+	}
+	return parseRootURL(next)
+}
+
+// parseRootURL checks that s is an absolute http(s) URL links can be built
+// on, and returns it without surrounding space or a trailing slash.
+func parseRootURL(s string) (string, error) {
+	s = strings.TrimRight(strings.TrimSpace(s), "/")
+	u, err := url.Parse(s)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" ||
+		u.User != nil || strings.ContainsAny(s, "?#") {
+		return "", errInvalidRootURL
+	}
+	return s, nil
+}
+
 // smtpEnabled is the part of an SMTP server setting UpdateSettingsByKey checks.
 type smtpEnabled struct {
 	Enabled bool `json:"enabled"`
@@ -437,6 +471,38 @@ func (a *App) UpdateSettingsByKey(c echo.Context) error {
 		}
 	}
 
+	if key == "app.root_url" {
+		if a.cfg.MultiTenancyEnabled {
+			return echo.NewHTTPError(http.StatusForbidden, a.i18n.T("settings.general.rootURLManaged"))
+		}
+		var v string
+		if err := json.Unmarshal(b, &v); err != nil {
+			return echo.NewHTTPError(http.StatusBadRequest, a.i18n.T("globals.messages.invalidData"))
+		}
+		v, err := parseRootURL(v)
+		if err != nil {
+			return echo.NewHTTPError(http.StatusBadRequest,
+				a.i18n.Ts("globals.messages.invalidFields", "name", a.i18n.T("settings.general.rootURL")))
+		}
+		if b, err = json.Marshal(v); err != nil {
+			return err
+		}
+	}
+
+	if key == "app.optin_email" {
+		var o models.OptinEmail
+		if err := json.Unmarshal(b, &o); err != nil {
+			return echo.NewHTTPError(http.StatusBadRequest, a.i18n.T("globals.messages.invalidData"))
+		}
+		o, err := o.Normalize()
+		if err != nil {
+			return echo.NewHTTPError(http.StatusBadRequest, a.i18n.T("globals.messages.invalidData")+": opt-in email: "+err.Error())
+		}
+		if b, err = json.Marshal(o); err != nil {
+			return err
+		}
+	}
+
 	if key == "inactive_cleanup" {
 		var ic cleanup.Settings
 		if err := json.Unmarshal(b, &ic); err != nil {
@@ -470,6 +536,8 @@ func (a *App) UpdateSettingsByKey(c echo.Context) error {
 		a.tracking.invalidate(tenantID(c))
 	case key == "inactive_cleanup":
 		// Read fresh by the scheduler on every tick.
+	case key == "app.optin_email":
+		// Read fresh for every e-mail.
 	default:
 		return a.handleSettingsRestart(c)
 	}
@@ -513,6 +581,8 @@ func withoutTenantCachedGroups(s models.Settings) models.Settings {
 	s.PrivacyIndividualTracking = false
 	// The cleanup scheduler reads settings on every tick, so no restart.
 	s.InactiveCleanup = zero.InactiveCleanup
+	// Read fresh for every opt-in e-mail.
+	s.OptinEmail = zero.OptinEmail
 	return s
 }
 

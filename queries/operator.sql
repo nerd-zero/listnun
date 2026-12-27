@@ -48,7 +48,8 @@ INSERT INTO tenants (slug, name, status, organization_id) VALUES ($1, $2, 'activ
 -- copied from tenant 1 as the new tenant's starting point. Anything that
 -- holds credentials or is tenant 1's own identity or code - SMTP and other
 -- messengers, bounce mailboxes and webhook keys, OIDC and captcha secrets,
--- Scrub, custom CSS/JS, From address, notify addresses, trusted URLs -
+-- Scrub, custom CSS/JS, From address, notify addresses, opt-in e-mail
+-- wording, trusted URLs -
 -- starts from schema.sql's install defaults
 -- (keep these in step with it): each tenant sets up its own.
 --
@@ -69,6 +70,7 @@ WITH defaults(key, value) AS (
         ('app.from_email', '"listnun <noreply@listnun.yoursite.com>"'::JSONB),
         ('app.logo_url', '""'::JSONB),
         ('app.notify_emails', '[]'::JSONB),
+        ('app.optin_email', '{"subject": "", "heading": "", "message": "", "button": ""}'::JSONB),
         ('security.captcha', '{"altcha": {"enabled": false, "complexity": 300000}, "hcaptcha": {"enabled": false, "key": "", "secret": ""}, "turnstile": {"enabled": false, "key": "", "secret": ""}, "login": false}'::JSONB),
         ('security.oidc', '{"enabled": false, "provider_url": "", "provider_name": "", "client_id": "", "client_secret": "", "auto_create_users": false, "default_user_role_id": null, "default_list_role_id": null}'::JSONB),
         ('security.trusted_urls', '[]'::JSONB),

@@ -14,9 +14,23 @@
           :maxlength="300"
         />
       </set-row>
-      <!-- Set by the platform from the workspace's subdomain or custom
-           domain, so it's shown, not edited, here. -->
-      <set-row :label="$t('settings.ws.address')" :help="$t('settings.ws.addressHelp')">
+      <set-row v-if="serverConfig.root_url_editable" :label="$t('settings.general.rootURL')" :help="$t('settings.ws.rootURLHelp')" label-for="set-root-url">
+        <PvInputText
+          id="set-root-url"
+          v-model="data['app.root_url']"
+          name="app.root_url"
+          class="ln-mono"
+          type="url"
+          pattern="https?://.+"
+          placeholder="https://mailing.example.com"
+          :maxlength="300"
+          required
+        />
+        <template v-if="isLocalRootURL" #note>{{ $t('settings.ws.rootURLLocal') }}</template>
+      </set-row>
+      <!-- With multi-tenancy it's set by the platform from the workspace's
+           subdomain or custom domain, so it's shown, not edited, here. -->
+      <set-row v-else :label="$t('settings.ws.address')" :help="$t('settings.ws.addressHelp')">
         <PvInputText :model-value="data['app.root_url']" class="ln-mono" readonly :aria-label="$t('settings.ws.address')" />
       </set-row>
     </set-card>
@@ -46,6 +60,22 @@
       <set-row :label="$t('settings.ws.optinNow')" :help="$t('settings.ws.optinNowHelp')" toggle>
         <PvToggleSwitch v-model="data['app.send_optin_confirmation']" name="app.send_optin_confirmation" :aria-label="$t('settings.ws.optinNow')" />
       </set-row>
+    </set-card>
+
+    <set-card :title="$t('settings.optinEmail.title')" :help="$t('settings.optinEmail.help')" collapsible :summary="optinSummary">
+      <set-row :label="$t('settings.optinEmail.subject')" label-for="set-optin-subject">
+        <PvInputText id="set-optin-subject" v-model="data['app.optin_email'].subject" name="optin_subject" :placeholder="$t('subscribers.optinSubject')" :maxlength="200" />
+      </set-row>
+      <set-row :label="$t('settings.optinEmail.heading')" label-for="set-optin-heading">
+        <PvInputText id="set-optin-heading" v-model="data['app.optin_email'].heading" name="optin_heading" :placeholder="$t('email.optin.confirmSubTitle')" :maxlength="200" />
+      </set-row>
+      <set-row :label="$t('settings.optinEmail.message')" :help="$t('settings.optinEmail.messageHelp')" label-for="set-optin-message" wide>
+        <PvTextarea id="set-optin-message" v-model="data['app.optin_email'].message" name="optin_message" rows="6" :placeholder="defaultOptinMessage" :maxlength="5000" />
+      </set-row>
+      <set-row :label="$t('settings.optinEmail.button')" label-for="set-optin-button">
+        <PvInputText id="set-optin-button" v-model="data['app.optin_email'].button" name="optin_button" :placeholder="$t('email.optin.confirmSub')" :maxlength="100" />
+      </set-row>
+      <p class="ln-small">{{ $t('settings.optinEmail.tags') }} <code>{{ OPTIN_TAGS }}</code></p>
     </set-card>
 
     <set-card :title="$t('settings.ws.advanced')" :help="$t('settings.ws.advancedHelp')" collapsible :summary="advancedSummary">
@@ -87,6 +117,16 @@ const data = props.form as Loose;
 const { t } = useI18n();
 const { serverConfig } = storeToRefs(useMainStore());
 const langs = computed(() => ((serverConfig.value as Loose).langs || []) as Loose[]);
+
+// The placeholders models.OptinEmail.Fill replaces.
+const OPTIN_TAGS = '{first_name} {name} {email} {site_name}';
+
+const defaultOptinMessage = computed(() => `${t('email.optin.confirmSubWelcome')} {first_name}\n\n${t('email.optin.confirmSubInfo')}`);
+const optinSummary = computed(() => (Object.values(data['app.optin_email']).some(Boolean)
+  ? t('settings.optinEmail.custom') : t('settings.optinEmail.default')));
+
+// A new install's root URL is localhost, which no recipient can open.
+const isLocalRootURL = computed(() => /^https?:\/\/(localhost|127\.|\[::1\])/i.test(data['app.root_url'] || ''));
 
 // What the closed Advanced card says: the language, and whether a custom
 // logo is set.
