@@ -317,6 +317,8 @@ func main() {
 	initNotifs(fs, i18n, urlCfg)
 	sysMail.core = core
 	sysMail.msgrs = tenantMsgrs
+	sysMail.tplFuncs = mgr.GenericTemplateFuncs()
+	sysMail.embedImages = mgr.ApplyInlineImages
 	if emailMsgr != nil {
 		sysMail.fallback = emailMsgr
 	}
@@ -377,6 +379,7 @@ func main() {
 		chReload: chReload,
 	}
 	app.langList, app.langs = initLangCache(fs)
+	sysMail.brand = app.brandBlock
 	app.managedCleanup = initManagedCleanup()
 
 	// Prune the transactional message log.

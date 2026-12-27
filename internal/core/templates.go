@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"net/http"
 
 	"github.com/jmoiron/sqlx"
@@ -95,6 +96,32 @@ func (c *Core) SetDefaultTemplate(ctx context.Context, tenantID int, id int) err
 	}
 
 	return nil
+}
+
+// UnsetDefaultOptinTemplate stops using an opt-in template, so the standard
+// opt-in e-mail is sent again.
+func (c *Core) UnsetDefaultOptinTemplate(ctx context.Context, tenantID int, id int) error {
+	err := c.WithTenant(ctx, tenantID, nil, func(tx *sqlx.Tx) error {
+		_, err := stmtx(tx, c.q.UnsetDefaultOptinTpl).Exec(id)
+		return err
+	})
+	if err != nil {
+		return echo.NewHTTPError(http.StatusInternalServerError,
+			c.i18n.Ts("globals.messages.errorUpdating", "name", "{globals.terms.template}", "error", pqErrMsg(err)))
+	}
+	return nil
+}
+
+// GetDefaultOptinTemplate returns the template a workspace's opt-in e-mails
+// use. ok is false when it hasn't picked one.
+func (c *Core) GetDefaultOptinTemplate(ctx context.Context, tenantID int) (tpl models.Template, ok bool, err error) {
+	err = c.WithTenant(ctx, tenantID, &sql.TxOptions{ReadOnly: true}, func(tx *sqlx.Tx) error {
+		return stmtx(tx, c.q.GetDefaultOptinTpl).Get(&tpl, tenantID)
+	})
+	if errors.Is(err, sql.ErrNoRows) {
+		return tpl, false, nil
+	}
+	return tpl, err == nil, err
 }
 
 // DeleteTemplate deletes a given template.

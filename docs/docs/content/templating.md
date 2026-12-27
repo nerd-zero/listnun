@@ -174,9 +174,23 @@ To edit the appearance of the public pages using CSS and Javascript, head to Set
 
 ### Opt-in confirmation e-mail
 
-To change the wording of the opt-in confirmation e-mail, you don't need to edit any files: go to **Settings › General › Confirmation email** and set the subject, heading, message or button. Empty fields use the standard wording. The text is plain, and can use `{first_name}`, `{name}`, `{email}` and `{site_name}`.
+To change the wording of the opt-in confirmation e-mail, you don't need to edit any files: go to **Settings › Workspace › Confirmation email** and set the subject, heading, message or button. Empty fields use the standard wording. The text is plain, and can use `{first_name}`, `{name}`, `{email}` and `{site_name}`.
 
-To change its layout, edit `subscriber-optin.html` as described below. A copy made before this setting was added keeps its own body text; only the subject from Settings applies to it.
+To design the whole e-mail, create a template under **Campaigns › Templates**, choose **Confirmation email**, and make it in the HTML or visual editor. Then pick **Use for confirmation emails** in the template's menu. It has its own subject, and can use:
+
+| Expression                                 | Description                                                                             |
+|--------------------------------------------|-----------------------------------------------------------------------------------------|
+| `{{ OptinURL }}`                           | The link people confirm with. Required: a template that doesn't show it can't be saved. |
+| `{{ .Subscriber.* }}`                      | The subscriber's fields, as in campaigns.                                               |
+| `{{ .ListNames }}`                         | The lists to confirm, separated by commas. Private lists aren't named.                  |
+| `{{ range .Lists }}{{ .Name }}{{ end }}`   | The same lists, one by one.                                                             |
+| `{{ .SiteName }}`                          | The workspace's name.                                                                   |
+| `{{ template "brand-logo" . }}`            | The logo from **Developers › Email branding**.                                          |
+| `{{ UnsubscribeURL }}`, `{{ ManageURL }}`  | Links to unsubscribe and to manage preferences.                                         |
+
+Tracking tags such as `{{ TrackView }}` don't work in it. If a template fails when an e-mail is sent, the standard e-mail goes out instead and the error is logged.
+
+To change the standard e-mail for a whole install, edit `subscriber-optin.html` as described below. A copy made before this setting was added keeps its own body text; only the subject from Settings applies to it.
 
 ### System e-mails
 

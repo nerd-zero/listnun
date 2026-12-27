@@ -16,6 +16,10 @@ const (
 	TemplateTypeCampaign       = "campaign"
 	TemplateTypeCampaignVisual = "campaign_visual"
 	TemplateTypeTx             = "tx"
+	// TemplateTypeOptin is a workspace's own opt-in confirmation e-mail. Its
+	// default one is sent; with none, the standard e-mail is. It has a
+	// BodySource when it's made in the visual editor.
+	TemplateTypeOptin = "optin"
 )
 
 // Template represents a reusable e-mail template.
@@ -23,7 +27,7 @@ type Template struct {
 	Base
 
 	Name string `db:"name" json:"name"`
-	// Subject is only for type=tx.
+	// Subject is only for type=tx and optin.
 	Subject    string      `db:"subject" json:"subject"`
 	Type       string      `db:"type" json:"type"`
 	Body       string      `db:"body" json:"body,omitempty"`

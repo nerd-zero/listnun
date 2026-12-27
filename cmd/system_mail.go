@@ -7,7 +7,6 @@ import (
 	"html/template"
 	"log"
 	"net/textproto"
-	"net/url"
 	"strings"
 
 	"github.com/nerd-zero/listnun/internal/i18n"
@@ -40,6 +39,13 @@ type systemMail struct {
 	// workspace hasn't set.
 	defaults systemMailDefaults
 
+	// For a workspace's own opt-in template (cmd/optin_template.go): the
+	// functions every template can use, its logo, and its data-embed images
+	// as attachments. brand and embedImages can be nil.
+	tplFuncs    template.FuncMap
+	brand       func(ctx context.Context, tenantID int) *models.BrandBlock
+	embedImages func(tenantID int, body string) (string, []models.Attachment)
+
 	i18n *i18n.I18n
 	log  *log.Logger
 }
@@ -48,6 +54,7 @@ type systemMail struct {
 type systemMailCore interface {
 	GetSettings(ctx context.Context, tenantID int) (models.Settings, error)
 	GetSubscriberLists(ctx context.Context, tenantID int, subID int, uuid string, listIDs []int, listUUIDs []string, subStatus string, listType string) ([]models.List, error)
+	GetDefaultOptinTemplate(ctx context.Context, tenantID int) (tpl models.Template, ok bool, err error)
 }
 
 // systemMailDefaults are the boot-time values used where a workspace's
@@ -157,25 +164,13 @@ func (s *systemMail) sendAs(ctx context.Context, tenantID int, w workspaceMail, 
 		return err
 	}
 
-	msgr, err := s.messenger(ctx, tenantID)
-	if err != nil {
-		return err
-	}
-	if err := msgr.Push(models.Message{
-		TenantID:    tenantID,
-		Messenger:   email.MessengerName,
-		ContentType: notifs.ContentType(),
-		From:        w.From,
+	return s.push(ctx, tenantID, w, models.Message{
 		To:          m.To,
 		Subject:     subject,
 		Body:        body,
 		Headers:     m.Headers,
 		Attachments: m.Attachments,
-	}); err != nil {
-		s.log.Printf("system e-mail: error sending '%s' for tenant %d: %v", subject, tenantID, err)
-		return err
-	}
-	return nil
+	})
 }
 
 // notifyAdmins sends a notification to tenantID's own notify addresses
@@ -204,18 +199,22 @@ func (s *systemMail) optinNotify(tenantID int, sub models.Subscriber, listIDs []
 
 	w := s.workspace(ctx, tenantID)
 	out := subOptin{Subscriber: sub, Lists: lists, Custom: w.OptinEmail.Fill(sub, w.SiteName)}
-	q := url.Values{}
-	for _, l := range lists {
-		q.Add("l", l.UUID)
-	}
-	out.OptinURL = fmt.Sprintf("%s/subscription/optin/%s?%s", w.RootURL, sub.UUID, q.Encode())
-	out.UnsubURL = fmt.Sprintf("%s/subscription/%s/%s", w.RootURL, dummyUUID, sub.UUID)
+	out.OptinURL, out.UnsubURL = w.optinURLs(sub.UUID, lists)
 
 	hdr := textproto.MIMEHeader{}
 	hdr.Set(models.EmailHeaderSubscriberUUID, sub.UUID)
 	if w.UnsubHeader {
 		hdr.Set("List-Unsubscribe-Post", "List-Unsubscribe=One-Click")
 		hdr.Set("List-Unsubscribe", `<`+out.UnsubURL+`>`)
+	}
+
+	// The workspace's own template, if it has picked one.
+	if msg, ok := s.customOptin(ctx, tenantID, w, sub, lists, out.OptinURL, out.UnsubURL); ok {
+		msg.To, msg.Headers = []string{sub.Email}, hdr
+		if err := s.push(ctx, tenantID, w, msg); err != nil {
+			return 0, err
+		}
+		return len(lists), nil
 	}
 
 	subject := out.Custom.Subject

@@ -2089,7 +2089,7 @@ definitions:
           type: integer
         type: array
       subject:
-        description: Subject is only for type=tx.
+        description: Subject is only for type=tx and optin.
         type: string
       type:
         type: string
@@ -2105,8 +2105,11 @@ definitions:
         items:
           type: string
         type: array
+      subject:
+        description: Subject is only for optin.
+        type: string
       type:
-        description: Type is campaign or campaign_visual.
+        description: Type is campaign, campaign_visual or optin.
         type: string
     type: object
   TenantReplies:
@@ -2273,7 +2276,7 @@ definitions:
           type: integer
         type: array
       subject:
-        description: Subject is only for type=tx.
+        description: Subject is only for type=tx and optin.
         type: string
       type:
         type: string
@@ -7845,6 +7848,30 @@ paths:
       tags:
       - templates
   /api/templates/{id}/default:
+    delete:
+      operationId: unsetDefaultTemplate
+      parameters:
+      - description: Template ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/Template'
+            type: array
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/echo.HTTPError'
+      summary: Stop using an opt-in template
+      tags:
+      - templates
     put:
       operationId: setDefaultTemplate
       parameters:
@@ -7906,7 +7933,7 @@ paths:
       - multipart/form-data
       operationId: previewTemplateBody
       parameters:
-      - description: Template type (campaign, tx)
+      - description: Template type (campaign, tx, optin)
         in: formData
         name: template_type
         type: string
@@ -7952,7 +7979,7 @@ paths:
           description: Bad Request
           schema:
             $ref: '#/definitions/echo.HTTPError'
-      summary: Send a test of a campaign template
+      summary: Send a test of a campaign or opt-in template
       tags:
       - templates
   /api/users:

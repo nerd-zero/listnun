@@ -249,6 +249,8 @@ type Queries struct {
 	UpdateTemplate         *sqlx.Stmt `query:"update-template"`
 	SetDefaultTemplate     *sqlx.Stmt `query:"set-default-template"`
 	DeleteTemplate         *sqlx.Stmt `query:"delete-template"`
+	UnsetDefaultOptinTpl   *sqlx.Stmt `query:"unset-default-optin-template"`
+	GetDefaultOptinTpl     *sqlx.Stmt `query:"get-default-optin-template"`
 
 	CreateLink        *sqlx.Stmt `query:"create-link"`
 	GetLinkURL        *sqlx.Stmt `query:"get-link-url"`
